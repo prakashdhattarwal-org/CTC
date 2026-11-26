@@ -3,11 +3,12 @@ import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '@/src/firebase/firebaseConfig';
 import { handleFirestoreError, OperationType } from '@/src/firebase/errorHandler';
 import { useAuth } from '@/src/context/AuthContext';
-import { DEFAULT_APP_SETTINGS } from '@/src/services/settingsService';
+import { DEFAULT_APP_SETTINGS, DEFAULT_PRINT_CONFIG } from '@/src/services/settingsService';
 import type {
   AppSettings,
   MasterCategory,
   MasterItem,
+  PrintConfig,
   VehicleEntry,
   VehicleSummary,
 } from '@/src/types';
@@ -26,6 +27,7 @@ interface DataContextValue {
   vehicles: VehicleSummary[];
   masterData: MasterDataMap;
   settings: AppSettings;
+  printConfig: PrintConfig;
   dataLoading: boolean;
   isOnline: boolean;
   hasPendingWrites: boolean;
@@ -49,6 +51,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [masterData, setMasterData] = useState<MasterDataMap>(emptyMasterData);
   const [settings, setSettings] = useState<AppSettings>({
     ...DEFAULT_APP_SETTINGS,
+    updatedBy: 'system',
+    updatedAt: null,
+  });
+  const [printConfig, setPrintConfig] = useState<PrintConfig>({
+    ...DEFAULT_PRINT_CONFIG,
     updatedBy: 'system',
     updatedAt: null,
   });
@@ -161,6 +168,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'settings', 'print'),
+        (snap) => {
+          if (snap.exists()) {
+            setPrintConfig({
+              ...DEFAULT_PRINT_CONFIG,
+              ...(snap.data() as Partial<PrintConfig>),
+              updatedBy: (snap.data() as PrintConfig).updatedBy || 'system',
+            });
+          }
+        },
+        () => {
+          // Use defaults if print settings doc not initialized yet
+        }
+      )
+    );
+
     return () => {
       unsubs.forEach((u) => u());
     };
@@ -173,6 +198,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         vehicles,
         masterData,
         settings,
+        printConfig,
         dataLoading,
         isOnline,
         hasPendingWrites,

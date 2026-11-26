@@ -7,8 +7,10 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
+  FileText,
   Pencil,
   Printer,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -20,6 +22,7 @@ import {
   fetchArchivedEntries,
 } from '@/src/services/entryService';
 import { EntryDetailModal } from '@/src/components/EntryDetailModal';
+import { DotMatrixPrint } from '@/src/components/DotMatrixPrint';
 import { ConfirmDialog } from '@/src/components/ConfirmDialog';
 import type { VehicleEntry } from '@/src/types';
 import {
@@ -34,7 +37,7 @@ type SortKey = 'entryTimestamp' | 'vehicleNumber' | 'rstNumber' | 'netWeightKg' 
 
 export const VehicleRecordsPage: React.FC = () => {
   const { profile, isAdmin, canEditEntries } = useAuth();
-  const { entries, masterData } = useData();
+  const { entries, masterData, printConfig } = useData();
   const navigate = useNavigate();
 
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
@@ -61,6 +64,10 @@ export const VehicleRecordsPage: React.FC = () => {
 
   // Modals
   const [selectedEntry, setSelectedEntry] = useState<VehicleEntry | null>(null);
+  const [dotMatrixTarget, setDotMatrixTarget] = useState<{
+    entry: VehicleEntry;
+    isReprint: boolean;
+  } | null>(null);
   const [confirmState, setConfirmState] = useState<{
     type: 'archive' | 'delete';
     entry: VehicleEntry;
@@ -545,6 +552,33 @@ export const VehicleRecordsPage: React.FC = () => {
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setDotMatrixTarget({ entry: row, isReprint: false })}
+                          title="Print Dot Matrix"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded"
+                        >
+                          <Printer className="w-3 h-3" />
+                          DM
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/receipt/${row.id}`)}
+                          title="Print A4"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-900 bg-blue-50 hover:bg-blue-100 rounded"
+                        >
+                          <FileText className="w-3 h-3" />
+                          A4
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDotMatrixTarget({ entry: row, isReprint: true })}
+                          title="Print Again (Reprint)"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Again
+                        </button>
                         {canEditEntries && (row.status === 'active' || isAdmin) && (
                           <button
                             type="button"
@@ -624,6 +658,14 @@ export const VehicleRecordsPage: React.FC = () => {
           setSelectedEntry(null);
           navigate(`/entries/edit/${entry.id}`);
         }}
+      />
+
+      <DotMatrixPrint
+        open={Boolean(dotMatrixTarget)}
+        entry={dotMatrixTarget?.entry ?? null}
+        printConfig={printConfig}
+        isReprint={dotMatrixTarget?.isReprint ?? false}
+        onClose={() => setDotMatrixTarget(null)}
       />
 
       <ConfirmDialog

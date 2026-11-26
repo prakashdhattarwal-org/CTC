@@ -140,6 +140,29 @@ export interface AppSettings {
   updatedAt?: Timestamp | null;
 }
 
+export type PaperSizeOption = 'continuous' | 'a4' | 'a5' | 'custom';
+export type MonospaceFontOption = 'Courier New' | 'Lucida Console' | 'Consolas' | 'monospace';
+export type PageOrientation = 'portrait' | 'landscape';
+
+export interface PrintConfig {
+  paperSize: PaperSizeOption;
+  paperWidthMm: number;
+  paperHeightMm: number;
+  charactersPerLine: 80 | 132;
+  fontFamily: MonospaceFontOption;
+  fontSizePt: number;
+  lineSpacing: number;
+  leftMarginMm: number;
+  topMarginMm: number;
+  copies: number;
+  orientation: PageOrientation;
+  autoCut: boolean;
+  showPreviewBeforePrint: boolean;
+  prePrintedForm: boolean;
+  updatedBy: string;
+  updatedAt?: Timestamp | null;
+}
+
 export interface VehicleEntryInput {
   tollPlazaId: string;
   tollPlazaName: string;

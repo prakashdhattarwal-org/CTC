@@ -1,7 +1,7 @@
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/src/firebase/firebaseConfig';
 import { handleFirestoreError, OperationType } from '@/src/firebase/errorHandler';
-import type { AppSettings } from '@/src/types';
+import type { AppSettings, PrintConfig } from '@/src/types';
 import { generateSafeId } from '@/src/utils/formatters';
 
 export const DEFAULT_APP_SETTINGS: Omit<AppSettings, 'updatedBy' | 'updatedAt'> = {
@@ -12,6 +12,49 @@ export const DEFAULT_APP_SETTINGS: Omit<AppSettings, 'updatedBy' | 'updatedAt'> 
   timezone: 'Asia/Kolkata',
   allowOperatorMasterAdd: true,
 };
+
+export const DEFAULT_PRINT_CONFIG: Omit<PrintConfig, 'updatedBy' | 'updatedAt'> = {
+  paperSize: 'continuous',
+  paperWidthMm: 210,
+  paperHeightMm: 140,
+  charactersPerLine: 80,
+  fontFamily: 'Courier New',
+  fontSizePt: 10,
+  lineSpacing: 1.2,
+  leftMarginMm: 5,
+  topMarginMm: 5,
+  copies: 1,
+  orientation: 'portrait',
+  autoCut: false,
+  showPreviewBeforePrint: true,
+  prePrintedForm: false,
+};
+
+function clampNumber(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
+export function sanitizePrintConfig(
+  cfg: Omit<PrintConfig, 'updatedBy' | 'updatedAt'>
+): Omit<PrintConfig, 'updatedBy' | 'updatedAt'> {
+  return {
+    paperSize: cfg.paperSize,
+    paperWidthMm: Math.round(clampNumber(cfg.paperWidthMm, 50, 500, 210)),
+    paperHeightMm: Math.round(clampNumber(cfg.paperHeightMm, 50, 600, 140)),
+    charactersPerLine: cfg.charactersPerLine === 132 ? 132 : 80,
+    fontFamily: cfg.fontFamily,
+    fontSizePt: Math.round(clampNumber(cfg.fontSizePt, 7, 18, 10) * 10) / 10,
+    lineSpacing: Math.round(clampNumber(cfg.lineSpacing, 1.0, 2.5, 1.2) * 100) / 100,
+    leftMarginMm: Math.round(clampNumber(cfg.leftMarginMm, 0, 50, 5) * 10) / 10,
+    topMarginMm: Math.round(clampNumber(cfg.topMarginMm, 0, 50, 5) * 10) / 10,
+    copies: Math.round(clampNumber(cfg.copies, 1, 5, 1)),
+    orientation: cfg.orientation === 'landscape' ? 'landscape' : 'portrait',
+    autoCut: Boolean(cfg.autoCut),
+    showPreviewBeforePrint: Boolean(cfg.showPreviewBeforePrint),
+    prePrintedForm: Boolean(cfg.prePrintedForm),
+  };
+}
 
 export async function fetchAppSettings(): Promise<AppSettings> {
   try {
@@ -50,5 +93,65 @@ export async function saveAppSettings(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'settings/app');
+  }
+}
+
+export async function fetchPrintConfig(): Promise<PrintConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'print'));
+    if (snap.exists()) {
+      return {
+        ...DEFAULT_PRINT_CONFIG,
+        ...(snap.data() as Partial<PrintConfig>),
+        updatedBy: (snap.data() as PrintConfig).updatedBy || 'system',
+      };
+    }
+    return { ...DEFAULT_PRINT_CONFIG, updatedBy: 'system', updatedAt: null };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'settings/print');
+  }
+}
+
+export async function savePrintConfig(
+  config: Omit<PrintConfig, 'updatedBy' | 'updatedAt'>,
+  actor: { uid: string; name: string }
+): Promise<void> {
+  const sanitized = sanitizePrintConfig(config);
+  try {
+    await setDoc(doc(db, 'settings', 'print'), {
+      ...sanitized,
+      updatedBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+
+    const logId = generateSafeId('log');
+    await setDoc(doc(db, 'activityLogs', logId), {
+      id: logId,
+      userId: actor.uid,
+      userName: actor.name.slice(0, 120),
+      action: 'PRINT_CONFIG_UPDATED',
+      entityType: 'settings',
+      recordId: 'print',
+      details: `Updated dot matrix print config (${sanitized.paperSize}, ${sanitized.paperWidthMm}x${sanitized.paperHeightMm}mm, ${sanitized.charactersPerLine} cols, ${sanitized.copies} copies)`,
+      changedFields: [
+        'paperSize',
+        'paperWidthMm',
+        'paperHeightMm',
+        'charactersPerLine',
+        'fontFamily',
+        'fontSizePt',
+        'lineSpacing',
+        'leftMarginMm',
+        'topMarginMm',
+        'copies',
+        'orientation',
+        'autoCut',
+        'showPreviewBeforePrint',
+        'prePrintedForm',
+      ],
+      timestamp: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/print');
   }
 }

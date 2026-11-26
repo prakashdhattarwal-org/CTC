@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  FileText,
   History,
   Printer,
   RotateCcw,
@@ -12,6 +13,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/src/firebase/firebaseConfig';
 import { useAuth } from '@/src/context/AuthContext';
 import { useData } from '@/src/context/DataContext';
+import { DotMatrixPrint } from '@/src/components/DotMatrixPrint';
 import { SearchableSelect } from '@/src/components/SearchableSelect';
 import {
   checkRstAvailability,
@@ -37,7 +39,7 @@ export const AddEntryPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { profile, isAdmin, canEditEntries } = useAuth();
-  const { entries, masterData, settings } = useData();
+  const { entries, masterData, settings, printConfig } = useData();
 
   const defaultDateTime = useMemo(() => getNowInKolkata(), []);
   const defaultUnit = profile?.defaultWeightUnit || settings.defaultWeightUnit || 'Ton';
@@ -80,6 +82,7 @@ export const AddEntryPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [savedEntry, setSavedEntry] = useState<VehicleEntry | null>(null);
+  const [dotMatrixOpen, setDotMatrixOpen] = useState(false);
 
   const canAddMaster = isAdmin || settings.allowOperatorMasterAdd;
 
@@ -373,12 +376,20 @@ export const AddEntryPage: React.FC = () => {
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5 pl-8">
-            <Link
-              to={`/receipt/${savedEntry.id}`}
+            <button
+              type="button"
+              onClick={() => setDotMatrixOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Receipt
+              Print Dot Matrix
+            </button>
+            <Link
+              to={`/receipt/${savedEntry.id}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-900 text-white text-xs font-medium rounded-lg hover:bg-blue-800"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Print A4
             </Link>
             <Link
               to={`/?search=${encodeURIComponent(savedEntry.normalizedVehicleNumber)}`}
@@ -396,6 +407,13 @@ export const AddEntryPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DotMatrixPrint
+        open={dotMatrixOpen}
+        entry={savedEntry}
+        printConfig={printConfig}
+        onClose={() => setDotMatrixOpen(false)}
+      />
 
       {error && (
         <div className="p-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">

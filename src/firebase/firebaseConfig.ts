@@ -8,7 +8,8 @@ import {
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../../firebase-applet-config.json';
 
-const env = import.meta.env;
+const env: Partial<ImportMetaEnv> =
+  typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 
 function cleanEnvValue(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';

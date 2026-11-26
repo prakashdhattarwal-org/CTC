@@ -4,13 +4,20 @@ import {
   reauthenticateWithCredential,
   updatePassword,
 } from 'firebase/auth';
-import { Download, FileSpreadsheet, KeyRound, Save, ShieldCheck } from 'lucide-react';
+import { Download, FileSpreadsheet, KeyRound, Printer, Save, ShieldCheck, Sliders } from 'lucide-react';
 import { auth, firebaseConfig } from '@/src/firebase/firebaseConfig';
 import { useAuth } from '@/src/context/AuthContext';
 import { useData } from '@/src/context/DataContext';
-import { saveAppSettings } from '@/src/services/settingsService';
+import { DotMatrixPrint } from '@/src/components/DotMatrixPrint';
+import { saveAppSettings, savePrintConfig } from '@/src/services/settingsService';
 import { updateOwnUserPreferences } from '@/src/services/userService';
-import type { WeightUnit } from '@/src/types';
+import type {
+  MonospaceFontOption,
+  PageOrientation,
+  PaperSizeOption,
+  PrintConfig,
+  WeightUnit,
+} from '@/src/types';
 import {
   entriesToExportRows,
   exportEntriesToExcel,
@@ -19,7 +26,7 @@ import {
 
 export const SettingsPage: React.FC = () => {
   const { firebaseUser, profile, isAdmin } = useAuth();
-  const { entries, settings } = useData();
+  const { entries, settings, printConfig } = useData();
 
   // User Profile state
   const [fullName, setFullName] = useState(profile?.fullName || '');
@@ -39,6 +46,45 @@ export const SettingsPage: React.FC = () => {
     settings.allowOperatorMasterAdd
   );
   const [savingApp, setSavingApp] = useState(false);
+
+  // Dot Matrix Print Configuration (Admin)
+  const [draftPrint, setDraftPrint] = useState<Omit<PrintConfig, 'updatedBy' | 'updatedAt'>>({
+    paperSize: printConfig.paperSize,
+    paperWidthMm: printConfig.paperWidthMm,
+    paperHeightMm: printConfig.paperHeightMm,
+    charactersPerLine: printConfig.charactersPerLine,
+    fontFamily: printConfig.fontFamily,
+    fontSizePt: printConfig.fontSizePt,
+    lineSpacing: printConfig.lineSpacing,
+    leftMarginMm: printConfig.leftMarginMm,
+    topMarginMm: printConfig.topMarginMm,
+    copies: printConfig.copies,
+    orientation: printConfig.orientation,
+    autoCut: printConfig.autoCut,
+    showPreviewBeforePrint: printConfig.showPreviewBeforePrint,
+    prePrintedForm: printConfig.prePrintedForm,
+  });
+  const [savingPrint, setSavingPrint] = useState(false);
+  const [testPrintOpen, setTestPrintOpen] = useState(false);
+
+  React.useEffect(() => {
+    setDraftPrint({
+      paperSize: printConfig.paperSize,
+      paperWidthMm: printConfig.paperWidthMm,
+      paperHeightMm: printConfig.paperHeightMm,
+      charactersPerLine: printConfig.charactersPerLine,
+      fontFamily: printConfig.fontFamily,
+      fontSizePt: printConfig.fontSizePt,
+      lineSpacing: printConfig.lineSpacing,
+      leftMarginMm: printConfig.leftMarginMm,
+      topMarginMm: printConfig.topMarginMm,
+      copies: printConfig.copies,
+      orientation: printConfig.orientation,
+      autoCut: printConfig.autoCut,
+      showPreviewBeforePrint: printConfig.showPreviewBeforePrint,
+      prePrintedForm: printConfig.prePrintedForm,
+    });
+  }, [printConfig]);
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -124,6 +170,34 @@ export const SettingsPage: React.FC = () => {
       setError(err instanceof Error ? err.message : 'Unable to save application settings.');
     } finally {
       setSavingApp(false);
+    }
+  };
+
+  const handlePaperPresetChange = (size: PaperSizeOption) => {
+    if (size === 'a4') {
+      setDraftPrint((p) => ({ ...p, paperSize: size, paperWidthMm: 210, paperHeightMm: 297 }));
+    } else if (size === 'a5') {
+      setDraftPrint((p) => ({ ...p, paperSize: size, paperWidthMm: 148, paperHeightMm: 210 }));
+    } else if (size === 'continuous') {
+      setDraftPrint((p) => ({ ...p, paperSize: size, paperWidthMm: 210, paperHeightMm: 140 }));
+    } else {
+      setDraftPrint((p) => ({ ...p, paperSize: size }));
+    }
+  };
+
+  const handleSavePrintConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !isAdmin) return;
+    setSavingPrint(true);
+    setError('');
+    setMessage('');
+    try {
+      await savePrintConfig(draftPrint, { uid: profile.uid, name: profile.fullName });
+      setMessage('Print Configuration saved to Firestore across all devices.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save print configuration.');
+    } finally {
+      setSavingPrint(false);
     }
   };
 
@@ -370,6 +444,354 @@ export const SettingsPage: React.FC = () => {
         )}
       </div>
 
+      {/* Print Configuration (Dot Matrix & Paper Settings) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
+        <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-blue-900" />
+              Print Configuration
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Configure dot matrix continuous stationery, fixed-width margins, copies, and test alignment.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTestPrintOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap self-start sm:self-auto"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Print Test Page
+          </button>
+        </div>
+
+        {!isAdmin ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+            <div>
+              <div className="text-slate-500">Paper Size</div>
+              <div className="font-medium text-slate-900 mt-0.5 uppercase">
+                {printConfig.paperSize} ({printConfig.paperWidthMm} x {printConfig.paperHeightMm} mm)
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Line Width & Font</div>
+              <div className="font-medium text-slate-900 mt-0.5">
+                {printConfig.charactersPerLine} cols · {printConfig.fontFamily} {printConfig.fontSizePt}pt
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Margins & Spacing</div>
+              <div className="font-medium text-slate-900 mt-0.5">
+                L {printConfig.leftMarginMm}mm / T {printConfig.topMarginMm}mm · Line {printConfig.lineSpacing}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Copies & Preview</div>
+              <div className="font-medium text-slate-900 mt-0.5">
+                {printConfig.copies} {printConfig.copies === 1 ? 'copy' : 'copies'} · Preview {printConfig.showPreviewBeforePrint ? 'On' : 'Direct'}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSavePrintConfig} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Paper Size
+                </label>
+                <select
+                  value={draftPrint.paperSize}
+                  onChange={(e) => handlePaperPresetChange(e.target.value as PaperSizeOption)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="continuous">Continuous Stationery</option>
+                  <option value="a4">A4 (210 x 297 mm)</option>
+                  <option value="a5">A5 (148 x 210 mm)</option>
+                  <option value="custom">Custom Dimensions</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Paper Width (mm)
+                </label>
+                <input
+                  type="number"
+                  min={50}
+                  max={500}
+                  step={1}
+                  value={draftPrint.paperWidthMm}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      paperWidthMm: Number(e.target.value) || 210,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Paper Height (mm)
+                </label>
+                <input
+                  type="number"
+                  min={50}
+                  max={600}
+                  step={1}
+                  value={draftPrint.paperHeightMm}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      paperHeightMm: Number(e.target.value) || 140,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Characters Per Line
+                </label>
+                <select
+                  value={draftPrint.charactersPerLine}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      charactersPerLine: Number(e.target.value) === 132 ? 132 : 80,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value={80}>80 Columns (Standard)</option>
+                  <option value={132}>132 Columns (Wide / Condensed)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Monospace Font
+                </label>
+                <select
+                  value={draftPrint.fontFamily}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      fontFamily: e.target.value as MonospaceFontOption,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="Courier New">Courier New (Monospace)</option>
+                  <option value="Lucida Console">Lucida Console</option>
+                  <option value="Consolas">Consolas</option>
+                  <option value="monospace">System Monospace</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Font Size (pt)
+                </label>
+                <input
+                  type="number"
+                  min={7}
+                  max={18}
+                  step={0.5}
+                  value={draftPrint.fontSizePt}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      fontSizePt: Number(e.target.value) || 10,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Line Spacing
+                </label>
+                <input
+                  type="number"
+                  min={1.0}
+                  max={2.5}
+                  step={0.05}
+                  value={draftPrint.lineSpacing}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      lineSpacing: Number(e.target.value) || 1.2,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Page Orientation
+                </label>
+                <select
+                  value={draftPrint.orientation}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      orientation: e.target.value as PageOrientation,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="portrait">Portrait</option>
+                  <option value="landscape">Landscape</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Left Margin (mm)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={0.5}
+                  value={draftPrint.leftMarginMm}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      leftMarginMm: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Top Margin (mm)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={0.5}
+                  value={draftPrint.topMarginMm}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      topMarginMm: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Number of Copies (1–5)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={draftPrint.copies}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({
+                      ...p,
+                      copies: Number(e.target.value) || 1,
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftPrint.showPreviewBeforePrint}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({ ...p, showPreviewBeforePrint: e.target.checked }))
+                  }
+                  className="rounded border-slate-300"
+                />
+                Show Print Preview before printing
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftPrint.prePrintedForm}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({ ...p, prePrintedForm: e.target.checked }))
+                  }
+                  className="rounded border-slate-300"
+                />
+                Pre-printed stationery mode (omit borders)
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftPrint.autoCut}
+                  onChange={(e) =>
+                    setDraftPrint((p) => ({ ...p, autoCut: e.target.checked }))
+                  }
+                  className="rounded border-slate-300"
+                />
+                Auto-cut (compatible printers only)
+              </label>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1.5">
+              <div className="font-semibold text-slate-800">
+                Dot Matrix Printer Setup & Browser Limitations (Epson LX / LQ & Tractor-Feed)
+              </div>
+              <p>
+                Browser printing controls paper size, monochrome monospace layout, and CSS margins via your operating system print dialog. Direct hardware ESC/P commands, tractor-feed tension, and automatic paper cutting cannot be triggered directly from a browser and must be enabled in your printer driver preferences:
+              </p>
+              <ul className="list-disc pl-4 space-y-0.5 text-slate-600">
+                <li>
+                  In Windows/macOS Printers & Scanners → Printing Preferences, define a Custom Paper Form matching your stationery (e.g. 210mm x 140mm or 9.5&quot; x 5.5&quot;) and select Tractor / Continuous Feed.
+                </li>
+                <li>
+                  In the browser print dialog, set Margins to <strong>None</strong> or <strong>Minimum</strong> so the Left/Top margin values above control exact needle alignment, and uncheck &quot;Headers and footers&quot;.
+                </li>
+                <li>
+                  Use <strong>Print Test Page</strong> above after adjusting Left/Top margins and Line Spacing to verify boundary alignment on physical paper.
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTestPrintOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                <Printer className="w-4 h-4" />
+                Preview & Print Test Page
+              </button>
+              <button
+                type="submit"
+                disabled={savingPrint}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-medium rounded-lg disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                {savingPrint ? 'Saving...' : 'Save Print Configuration'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
       {/* Data Export & Backup */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
         <div className="border-b border-slate-100 pb-3">
@@ -404,6 +826,17 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <DotMatrixPrint
+        open={testPrintOpen}
+        mode="test"
+        printConfig={{
+          ...draftPrint,
+          updatedBy: printConfig.updatedBy,
+          updatedAt: printConfig.updatedAt,
+        }}
+        onClose={() => setTestPrintOpen(false)}
+      />
     </div>
   );
 };

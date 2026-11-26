@@ -285,6 +285,47 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "PrintConfig": {
+      "title": "PrintConfig",
+      "description": "Dot matrix and receipt print paper, font, spacing, and copy settings.",
+      "type": "object",
+      "properties": {
+        "paperSize": { "type": "string", "enum": ["continuous", "a4", "a5", "custom"] },
+        "paperWidthMm": { "type": "number" },
+        "paperHeightMm": { "type": "number" },
+        "charactersPerLine": { "type": "number" },
+        "fontFamily": { "type": "string", "enum": ["Courier New", "Lucida Console", "Consolas", "monospace"] },
+        "fontSizePt": { "type": "number" },
+        "lineSpacing": { "type": "number" },
+        "leftMarginMm": { "type": "number" },
+        "topMarginMm": { "type": "number" },
+        "copies": { "type": "number" },
+        "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "autoCut": { "type": "boolean" },
+        "showPreviewBeforePrint": { "type": "boolean" },
+        "prePrintedForm": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "paperSize",
+        "paperWidthMm",
+        "paperHeightMm",
+        "charactersPerLine",
+        "fontFamily",
+        "fontSizePt",
+        "lineSpacing",
+        "leftMarginMm",
+        "topMarginMm",
+        "copies",
+        "orientation",
+        "autoCut",
+        "showPreviewBeforePrint",
+        "prePrintedForm",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -338,7 +379,11 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSettings" },
-      "description": "Application-wide configuration."
+      "description": "Application-wide configuration (settings/app and settings/print)."
+    },
+    "/settings/print": {
+      "schema": { "$ref": "#/entities/PrintConfig" },
+      "description": "Dot matrix printer paper, font, alignment, and copy configuration."
     }
   }
 }

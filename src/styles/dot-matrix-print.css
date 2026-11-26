@@ -1,0 +1,111 @@
+/* Dedicated Monochrome Dot Matrix Print Stylesheet */
+
+.ctc-dm-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(15, 23, 42, 0.65);
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.ctc-dm-preview-dialog {
+  max-width: 960px;
+  margin: 0 auto;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.ctc-dm-paper-stage {
+  background-color: #f1f5f9;
+  padding: 20px;
+  overflow-x: auto;
+}
+
+/* Monochrome fixed-width paper canvas — strictly no flex, grid, gradients, or shadows inside print area */
+.ctc-dm-sheet {
+  display: block;
+  background-color: #ffffff;
+  color: #000000;
+  border: 1px dashed #94a3b8;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.ctc-dm-copy-block {
+  display: block;
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.ctc-dm-slip {
+  display: block;
+  margin: 0;
+  padding: 0;
+  white-space: pre;
+  color: #000000;
+  background-color: #ffffff;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  overflow-x: visible;
+}
+
+.ctc-dm-tear-divider {
+  display: block;
+  margin: 12px 0;
+  white-space: pre;
+  color: #000000;
+  background-color: #ffffff;
+}
+
+@media print {
+  /* Isolate strictly to the Dot Matrix print portal when active */
+  body.ctc-dot-matrix-printing {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.ctc-dot-matrix-printing > *:not(.ctc-dm-print-portal) {
+    display: none !important;
+  }
+
+  body.ctc-dot-matrix-printing .ctc-dm-no-print {
+    display: none !important;
+  }
+
+  body.ctc-dot-matrix-printing .ctc-dm-print-portal,
+  body.ctc-dot-matrix-printing .ctc-dm-preview-backdrop,
+  body.ctc-dot-matrix-printing .ctc-dm-preview-dialog,
+  body.ctc-dot-matrix-printing .ctc-dm-paper-stage {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: auto !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background-color: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.ctc-dot-matrix-printing .ctc-dm-sheet {
+    border: none !important;
+    margin: 0 !important;
+    width: auto !important;
+    min-height: 0 !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  body.ctc-dot-matrix-printing .ctc-dm-copy-break {
+    page-break-after: always;
+    break-after: page;
+  }
+}

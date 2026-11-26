@@ -293,6 +293,37 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPrintConfig(data) {
+      return data.keys().hasAll([
+          'paperSize', 'paperWidthMm', 'paperHeightMm', 'charactersPerLine',
+          'fontFamily', 'fontSizePt', 'lineSpacing', 'leftMarginMm', 'topMarginMm',
+          'copies', 'orientation', 'autoCut', 'showPreviewBeforePrint',
+          'prePrintedForm', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'paperSize', 'paperWidthMm', 'paperHeightMm', 'charactersPerLine',
+          'fontFamily', 'fontSizePt', 'lineSpacing', 'leftMarginMm', 'topMarginMm',
+          'copies', 'orientation', 'autoCut', 'showPreviewBeforePrint',
+          'prePrintedForm', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.paperSize in ['continuous', 'a4', 'a5', 'custom'] &&
+        data.paperWidthMm is number && data.paperWidthMm >= 50 && data.paperWidthMm <= 500 &&
+        data.paperHeightMm is number && data.paperHeightMm >= 50 && data.paperHeightMm <= 600 &&
+        data.charactersPerLine in [80, 132] &&
+        data.fontFamily in ['Courier New', 'Lucida Console', 'Consolas', 'monospace'] &&
+        data.fontSizePt is number && data.fontSizePt >= 7 && data.fontSizePt <= 18 &&
+        data.lineSpacing is number && data.lineSpacing >= 1 && data.lineSpacing <= 2.5 &&
+        data.leftMarginMm is number && data.leftMarginMm >= 0 && data.leftMarginMm <= 50 &&
+        data.topMarginMm is number && data.topMarginMm >= 0 && data.topMarginMm <= 50 &&
+        data.copies is number && data.copies >= 1 && data.copies <= 5 &&
+        data.orientation in ['portrait', 'landscape'] &&
+        data.autoCut is bool &&
+        data.showPreviewBeforePrint is bool &&
+        data.prePrintedForm is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // Collection Rules
     // =========================================================================
@@ -558,12 +589,15 @@ service cloud.firestore {
 
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && isActiveUser();
-      allow list: if isVerifiedUser() && resource.data.currency is string;
+      allow list: if isVerifiedUser() && (resource.data.currency is string || resource.data.paperSize is string);
       allow create, update: if isValidId(settingId) &&
         isAdmin() &&
-        isValidAppSettings(incoming()) &&
         incoming().updatedBy == request.auth.uid &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          (settingId == 'app' && isValidAppSettings(incoming())) ||
+          (settingId == 'print' && isValidPrintConfig(incoming()))
+        );
       allow delete: if false;
     }
   }
