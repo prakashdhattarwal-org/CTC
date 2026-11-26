@@ -39,6 +39,8 @@ export async function ensureBootstrapAdminProfile(firebaseUser: User): Promise<U
       const batch = writeBatch(db);
       const adminRef = doc(db, 'admins', firebaseUser.uid);
       const operatorRef = doc(db, 'operators', firebaseUser.uid);
+      const settingsRef = doc(db, 'settings', 'app');
+      const settingsSnap = await getDoc(settingsRef);
       const logId = generateSafeId('log');
 
       const profileData = {
@@ -75,6 +77,18 @@ export async function ensureBootstrapAdminProfile(firebaseUser: User): Promise<U
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      if (!settingsSnap.exists()) {
+        batch.set(settingsRef, {
+          companyName: 'CTC Transport Management System',
+          defaultWeightUnit: 'Ton',
+          dateFormat: 'DD-MM-YYYY',
+          currency: 'INR',
+          timezone: 'Asia/Kolkata',
+          allowOperatorMasterAdd: true,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
       batch.set(doc(db, 'activityLogs', logId), {
         id: logId,
         userId: firebaseUser.uid,

@@ -39,7 +39,7 @@ export const LoginPage: React.FC = () => {
       const code = (err as { code?: string })?.code ?? '';
       if (code === 'auth/operation-not-allowed') {
         setError(
-          'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). You can enable it there or use Google Sign-In below.'
+          'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Enable it there or use Google Sign-In below.'
         );
       } else if (
         code === 'auth/invalid-credential' ||
@@ -49,6 +49,10 @@ export const LoginPage: React.FC = () => {
         setError('Invalid email address or password.');
       } else if (code === 'auth/too-many-requests') {
         setError('Too many failed attempts. Please wait a few minutes or reset your password.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized in Firebase Authentication → Settings → Authorized domains.');
+      } else if (code.includes('api-key-not-valid')) {
+        setError('Firebase Web API key is invalid or misconfigured. Please check your environment configuration.');
       } else {
         setError(err instanceof Error ? err.message : 'Unable to sign in.');
       }
@@ -86,7 +90,11 @@ export const LoginPage: React.FC = () => {
       await signInGoogle();
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
-      if (code !== 'auth/popup-closed-by-user') {
+      if (code === 'auth/popup-blocked') {
+        setError('Sign-in popup was blocked by your browser. Please allow popups for this site and try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized in Firebase Authentication → Settings → Authorized domains.');
+      } else if (code !== 'auth/popup-closed-by-user') {
         setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
       }
     } finally {

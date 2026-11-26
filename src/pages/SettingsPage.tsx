@@ -5,7 +5,7 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import { Download, FileSpreadsheet, KeyRound, Save, ShieldCheck } from 'lucide-react';
-import { auth } from '@/src/firebase/firebaseConfig';
+import { auth, firebaseConfig } from '@/src/firebase/firebaseConfig';
 import { useAuth } from '@/src/context/AuthContext';
 import { useData } from '@/src/context/DataContext';
 import { saveAppSettings } from '@/src/services/settingsService';
@@ -291,6 +291,27 @@ export const SettingsPage: React.FC = () => {
           <div>
             <div className="text-xs text-slate-500">Supported Weight Units</div>
             <div className="font-medium text-slate-900 mt-0.5">KG & Ton (1 Ton = 1000 KG)</div>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div>
+            <div className="text-slate-500">Active Firebase Project</div>
+            <div className="font-mono-tabular font-semibold text-slate-900 mt-0.5">
+              {firebaseConfig.projectId}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-500">Firestore Database ID</div>
+            <div className="font-mono-tabular font-semibold text-slate-900 mt-0.5 truncate">
+              {firebaseConfig.firestoreDatabaseId}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-500">Auth Domain</div>
+            <div className="font-mono-tabular font-semibold text-slate-900 mt-0.5 truncate">
+              {firebaseConfig.authDomain}
+            </div>
           </div>
         </div>
 

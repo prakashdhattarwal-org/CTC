@@ -9,17 +9,40 @@ import {
 import firebaseAppletConfig from '../../firebase-applet-config.json';
 
 const env = import.meta.env;
-const usingCustomEnvConfig = Boolean(env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_API_KEY);
+
+function cleanEnvValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function isValidCustomFirebaseEnv(): boolean {
+  const apiKey = cleanEnvValue(env.VITE_FIREBASE_API_KEY);
+  const projectId = cleanEnvValue(env.VITE_FIREBASE_PROJECT_ID);
+  const authDomain = cleanEnvValue(env.VITE_FIREBASE_AUTH_DOMAIN);
+  const appId = cleanEnvValue(env.VITE_FIREBASE_APP_ID);
+
+  return (
+    /^AIza[0-9A-Za-z_-]{25,}$/.test(apiKey) &&
+    /^[a-z][a-z0-9-]{3,}$/.test(projectId) &&
+    authDomain.includes('.') &&
+    /^\d+:\d+:web:[0-9a-fA-F]+$/.test(appId)
+  );
+}
+
+const usingCustomEnvConfig = isValidCustomFirebaseEnv();
+const rawCustomDbId = cleanEnvValue(env.VITE_FIREBASE_DATABASE_ID);
 
 export const firebaseConfig = usingCustomEnvConfig
   ? {
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-      appId: env.VITE_FIREBASE_APP_ID,
-      firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || '(default)',
+      apiKey: cleanEnvValue(env.VITE_FIREBASE_API_KEY),
+      authDomain: cleanEnvValue(env.VITE_FIREBASE_AUTH_DOMAIN),
+      projectId: cleanEnvValue(env.VITE_FIREBASE_PROJECT_ID),
+      storageBucket:
+        cleanEnvValue(env.VITE_FIREBASE_STORAGE_BUCKET) ||
+        `${cleanEnvValue(env.VITE_FIREBASE_PROJECT_ID)}.firebasestorage.app`,
+      messagingSenderId: cleanEnvValue(env.VITE_FIREBASE_MESSAGING_SENDER_ID),
+      appId: cleanEnvValue(env.VITE_FIREBASE_APP_ID),
+      firestoreDatabaseId:
+        rawCustomDbId && rawCustomDbId !== '1234' ? rawCustomDbId : '(default)',
     }
   : {
       apiKey: firebaseAppletConfig.apiKey,
