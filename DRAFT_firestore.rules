@@ -1,0 +1,570 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers (Phase 3)
+    // =========================================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'prakashinfosys1234@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isActiveUser() {
+      return isVerifiedUser() && (
+        isBootstrapAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    function canOperatorEditEntries() {
+      return isActiveUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.canEditEntries == true;
+    }
+
+    function canAddMasterData() {
+      return isAdmin() || (
+        isActiveUser() &&
+        exists(/databases/$(database)/documents/settings/app) &&
+        get(/databases/$(database)/documents/settings/app).data.allowOperatorMasterAdd == true
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'role', 'status', 'canEditEntries',
+          'defaultWeightUnit', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'role', 'status', 'canEditEntries',
+          'defaultWeightUnit', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ]) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'operator'] &&
+        data.status in ['active', 'inactive'] &&
+        data.canEditEntries is bool &&
+        data.defaultWeightUnit in ['KG', 'Ton'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidVehicleEntry(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'tollPlazaId', 'tollPlazaName', 'rstNumber', 'normalizedRstNumber',
+          'vehicleNumber', 'normalizedVehicleNumber', 'supplierId', 'supplierName',
+          'transporterId', 'transporterName', 'locationId', 'locationName',
+          'materialId', 'materialName', 'grossWeight', 'tareWeight', 'netWeight',
+          'weightUnit', 'grossWeightKg', 'tareWeightKg', 'netWeightKg',
+          'entryDate', 'entryTime', 'entryTimestamp', 'charge1', 'charge2',
+          'totalCharge', 'operatorId', 'operatorName', 'createdBy', 'createdByName',
+          'createdAt', 'updatedBy', 'updatedByName', 'updatedAt', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tollPlazaId', 'tollPlazaName', 'rstNumber', 'normalizedRstNumber',
+          'vehicleNumber', 'normalizedVehicleNumber', 'supplierId', 'supplierName',
+          'transporterId', 'transporterName', 'locationId', 'locationName',
+          'materialId', 'materialName', 'grossWeight', 'tareWeight', 'netWeight',
+          'weightUnit', 'grossWeightKg', 'tareWeightKg', 'netWeightKg',
+          'entryDate', 'entryTime', 'entryTimestamp', 'charge1', 'charge2',
+          'totalCharge', 'operatorId', 'operatorName', 'createdBy', 'createdByName',
+          'createdAt', 'updatedBy', 'updatedByName', 'updatedAt', 'status'
+        ]) &&
+        data.id is string && data.id == entryId && isValidId(data.id) &&
+        isValidId(data.tollPlazaId) &&
+        data.tollPlazaName is string && data.tollPlazaName.size() >= 1 && data.tollPlazaName.size() <= 150 &&
+        data.rstNumber is string && data.rstNumber.size() >= 1 && data.rstNumber.size() <= 60 &&
+        data.normalizedRstNumber is string && data.normalizedRstNumber.size() >= 1 && data.normalizedRstNumber.size() <= 60 &&
+        data.normalizedRstNumber.matches('^[A-Z0-9_\\-]+$') &&
+        data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40 &&
+        data.normalizedVehicleNumber is string && data.normalizedVehicleNumber.size() >= 3 && data.normalizedVehicleNumber.size() <= 40 &&
+        data.normalizedVehicleNumber.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.supplierId) &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 150 &&
+        isValidId(data.transporterId) &&
+        data.transporterName is string && data.transporterName.size() >= 1 && data.transporterName.size() <= 150 &&
+        isValidId(data.locationId) &&
+        data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 150 &&
+        isValidId(data.materialId) &&
+        data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 150 &&
+        data.grossWeight is number && data.grossWeight >= 0 &&
+        data.tareWeight is number && data.tareWeight >= 0 && data.tareWeight <= data.grossWeight &&
+        data.netWeight is number && data.netWeight >= 0 &&
+        data.weightUnit in ['KG', 'Ton'] &&
+        data.grossWeightKg is number && data.grossWeightKg >= 0 &&
+        data.tareWeightKg is number && data.tareWeightKg >= 0 && data.tareWeightKg <= data.grossWeightKg &&
+        data.netWeightKg is number && data.netWeightKg >= 0 &&
+        data.entryDate is string && data.entryDate.size() == 10 && data.entryDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.entryTime is string && data.entryTime.size() == 5 && data.entryTime.matches('^\\d{2}:\\d{2}$') &&
+        data.entryTimestamp is number && data.entryTimestamp > 0 &&
+        data.charge1 is number && data.charge1 >= 0 &&
+        data.charge2 is number && data.charge2 >= 0 &&
+        data.totalCharge is number && data.totalCharge >= 0 &&
+        isValidId(data.operatorId) &&
+        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 120 &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        isValidId(data.updatedBy) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120 &&
+        data.updatedAt is timestamp &&
+        data.status in ['active', 'archived'];
+    }
+
+    function isValidVehicleSummary(data, vehicleKey) {
+      return data.keys().hasAll([
+          'vehicleNumber', 'normalizedVehicleNumber', 'totalEntries',
+          'firstEntryDate', 'latestEntryDate', 'latestEntryTimestamp',
+          'totalGrossWeightKg', 'totalTareWeightKg', 'totalNetWeightKg',
+          'totalCharges', 'lastTollPlazaId', 'lastTollPlazaName',
+          'lastSupplierId', 'lastSupplierName', 'lastTransporterId',
+          'lastTransporterName', 'lastLocationId', 'lastLocationName',
+          'lastMaterialId', 'lastMaterialName', 'lastWeightUnit', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'vehicleNumber', 'normalizedVehicleNumber', 'totalEntries',
+          'firstEntryDate', 'latestEntryDate', 'latestEntryTimestamp',
+          'totalGrossWeightKg', 'totalTareWeightKg', 'totalNetWeightKg',
+          'totalCharges', 'lastTollPlazaId', 'lastTollPlazaName',
+          'lastSupplierId', 'lastSupplierName', 'lastTransporterId',
+          'lastTransporterName', 'lastLocationId', 'lastLocationName',
+          'lastMaterialId', 'lastMaterialName', 'lastWeightUnit', 'updatedAt'
+        ]) &&
+        data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40 &&
+        data.normalizedVehicleNumber is string && data.normalizedVehicleNumber == vehicleKey &&
+        data.normalizedVehicleNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.totalEntries is number && data.totalEntries >= 0 &&
+        data.firstEntryDate is string && data.firstEntryDate.size() <= 20 &&
+        data.latestEntryDate is string && data.latestEntryDate.size() <= 20 &&
+        data.latestEntryTimestamp is number &&
+        data.totalGrossWeightKg is number && data.totalGrossWeightKg >= 0 &&
+        data.totalTareWeightKg is number && data.totalTareWeightKg >= 0 &&
+        data.totalNetWeightKg is number && data.totalNetWeightKg >= 0 &&
+        data.totalCharges is number && data.totalCharges >= 0 &&
+        data.lastTollPlazaId is string && data.lastTollPlazaId.size() <= 128 &&
+        data.lastTollPlazaName is string && data.lastTollPlazaName.size() <= 150 &&
+        data.lastSupplierId is string && data.lastSupplierId.size() <= 128 &&
+        data.lastSupplierName is string && data.lastSupplierName.size() <= 150 &&
+        data.lastTransporterId is string && data.lastTransporterId.size() <= 128 &&
+        data.lastTransporterName is string && data.lastTransporterName.size() <= 150 &&
+        data.lastLocationId is string && data.lastLocationId.size() <= 128 &&
+        data.lastLocationName is string && data.lastLocationName.size() <= 150 &&
+        data.lastMaterialId is string && data.lastMaterialId.size() <= 128 &&
+        data.lastMaterialName is string && data.lastMaterialName.size() <= 150 &&
+        data.lastWeightUnit in ['KG', 'Ton'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRstRegistry(data, rstId) {
+      return data.keys().hasAll([
+          'normalizedRstNumber', 'rstNumber', 'entryId',
+          'vehicleNumber', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'normalizedRstNumber', 'rstNumber', 'entryId',
+          'vehicleNumber', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.normalizedRstNumber is string && data.normalizedRstNumber == rstId &&
+        data.normalizedRstNumber.matches('^[A-Z0-9_\\-]+$') &&
+        data.rstNumber is string && data.rstNumber.size() >= 1 && data.rstNumber.size() <= 60 &&
+        isValidId(data.entryId) &&
+        data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40 &&
+        data.status in ['active', 'archived'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMasterItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'name', 'normalizedName', 'code', 'status',
+          'usageCount', 'linkedUserId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'normalizedName', 'code', 'status',
+          'usageCount', 'linkedUserId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == itemId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 150 &&
+        data.code is string && data.code.size() <= 40 &&
+        data.status in ['active', 'inactive'] &&
+        data.usageCount is number && data.usageCount >= 0 &&
+        data.linkedUserId is string && data.linkedUserId.size() <= 128 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'action', 'entityType',
+          'recordId', 'details', 'changedFields', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userName', 'action', 'entityType',
+          'recordId', 'details', 'changedFields', 'timestamp'
+        ]) &&
+        data.id is string && data.id == logId && isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128 &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.changedFields is list && data.changedFields.size() <= 30 &&
+        (data.changedFields.size() == 0 || data.changedFields[0] is string) &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'companyName', 'defaultWeightUnit', 'dateFormat',
+          'currency', 'timezone', 'allowOperatorMasterAdd', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'defaultWeightUnit', 'dateFormat',
+          'currency', 'timezone', 'allowOperatorMasterAdd', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.defaultWeightUnit in ['KG', 'Ton'] &&
+        data.dateFormat is string && data.dateFormat.size() >= 1 && data.dateFormat.size() <= 30 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 20 &&
+        data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 60 &&
+        data.allowOperatorMasterAdd is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isValidAdminRecord(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        (
+          (isBootstrapAdmin() && uid == request.auth.uid && incoming().grantedBy == request.auth.uid) ||
+          (isAdmin() && incoming().grantedBy == request.auth.uid)
+        );
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isBootstrapAdmin() && userId == request.auth.uid && incoming().role == 'admin' && incoming().createdBy == request.auth.uid) ||
+          (isAdmin() && incoming().createdBy == request.auth.uid)
+        );
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().canEditEntries == existing().canEditEntries &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'defaultWeightUnit', 'lastLoginAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /vehicleEntries/{entryId} {
+      allow get: if isValidId(entryId) && isActiveUser();
+      allow list: if isVerifiedUser() && (
+        resource.data.status == 'active' ||
+        resource.data.createdBy == request.auth.uid ||
+        resource.data.updatedBy == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(entryId) &&
+        isActiveUser() &&
+        isValidVehicleEntry(incoming(), entryId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().updatedBy == request.auth.uid &&
+        (isAdmin() || incoming().operatorId == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'active' &&
+        existsAfter(/databases/$(database)/documents/rstRegistry/$(incoming().normalizedRstNumber));
+      allow update: if isValidId(entryId) &&
+        isValidVehicleEntry(incoming(), entryId) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            canOperatorEditEntries() &&
+            existing().status == 'active' &&
+            incoming().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tollPlazaId', 'tollPlazaName', 'rstNumber', 'normalizedRstNumber',
+              'vehicleNumber', 'normalizedVehicleNumber', 'supplierId', 'supplierName',
+              'transporterId', 'transporterName', 'locationId', 'locationName',
+              'materialId', 'materialName', 'grossWeight', 'tareWeight', 'netWeight',
+              'weightUnit', 'grossWeightKg', 'tareWeightKg', 'netWeightKg',
+              'entryDate', 'entryTime', 'entryTimestamp', 'charge1', 'charge2',
+              'totalCharge', 'updatedBy', 'updatedByName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /vehicles/{vehicleKey} {
+      allow get: if isValidId(vehicleKey) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.lastWeightUnit in ['KG', 'Ton'];
+      allow create, update: if isValidId(vehicleKey) &&
+        isActiveUser() &&
+        isValidVehicleSummary(incoming(), vehicleKey) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(vehicleKey) && isAdmin();
+    }
+
+    match /rstRegistry/{rstId} {
+      allow get: if isValidId(rstId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'archived'];
+      allow create: if isValidId(rstId) &&
+        isActiveUser() &&
+        isValidRstRegistry(incoming(), rstId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/vehicleEntries/$(incoming().entryId));
+      allow update: if isValidId(rstId) &&
+        isValidRstRegistry(incoming(), rstId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (canOperatorEditEntries() && existing().status == 'active'));
+      allow delete: if isValidId(rstId) && (isAdmin() || canOperatorEditEntries());
+    }
+
+    match /tollPlazas/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        canAddMasterData() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /suppliers/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        canAddMasterData() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /transporters/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        canAddMasterData() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /locations/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        canAddMasterData() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /materials/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        canAddMasterData() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /operators/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'inactive'];
+      allow create: if isValidId(itemId) &&
+        isAdmin() &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidMasterItem(incoming(), itemId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isActiveUser() &&
+        isValidActivityLog(incoming(), logId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isVerifiedUser() && resource.data.currency is string;
+      allow create, update: if isValidId(settingId) &&
+        isAdmin() &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

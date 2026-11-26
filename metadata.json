@@ -1,0 +1,6 @@
+{
+  "name": "CTC Transport Management System",
+  "description": "Production-grade transport, weighbridge, toll plaza, and fleet logistics management system powered by Firebase Firestore and React.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

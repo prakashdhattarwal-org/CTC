@@ -1,0 +1,39 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "vehicleEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "entryTimestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "vehicleEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "normalizedVehicleNumber", "order": "ASCENDING" },
+        { "fieldPath": "entryTimestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "vehicleEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "operatorId", "order": "ASCENDING" },
+        { "fieldPath": "entryTimestamp", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "vehicleEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "entryDate", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
