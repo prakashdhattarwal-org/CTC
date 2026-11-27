@@ -101,6 +101,52 @@ export function calculateWeights(
   };
 }
 
+export function calculateOptionalWeights(
+  grossInput: number | null | undefined,
+  tareInput: number | null | undefined,
+  unit: WeightUnit
+): {
+  grossWeight: number | null;
+  tareWeight: number | null;
+  netWeight: number | null;
+  grossWeightKg: number | null;
+  tareWeightKg: number | null;
+  netWeightKg: number | null;
+} {
+  const scale = 1000;
+  const hasGross = typeof grossInput === 'number' && Number.isFinite(grossInput) && grossInput >= 0;
+  const hasTare = typeof tareInput === 'number' && Number.isFinite(tareInput) && tareInput >= 0;
+
+  const grossScaled = hasGross ? Math.round(grossInput * scale) : null;
+  const tareScaled = hasTare ? Math.round(tareInput * scale) : null;
+  const hasNet = grossScaled !== null && tareScaled !== null && tareScaled <= grossScaled;
+  const netScaled = hasNet ? grossScaled - tareScaled : null;
+
+  const grossWeight = grossScaled !== null ? grossScaled / scale : null;
+  const tareWeight = tareScaled !== null ? tareScaled / scale : null;
+  const netWeight = netScaled !== null ? netScaled / scale : null;
+
+  if (unit === 'Ton') {
+    return {
+      grossWeight,
+      tareWeight,
+      netWeight,
+      grossWeightKg: grossScaled,
+      tareWeightKg: tareScaled,
+      netWeightKg: netScaled,
+    };
+  }
+
+  return {
+    grossWeight,
+    tareWeight,
+    netWeight,
+    grossWeightKg: grossWeight,
+    tareWeightKg: tareWeight,
+    netWeightKg: netWeight,
+  };
+}
+
 export function calculateCharges(charge1Input: number, charge2Input: number): {
   charge1: number;
   charge2: number;
@@ -115,7 +161,34 @@ export function calculateCharges(charge1Input: number, charge2Input: number): {
   };
 }
 
-export function formatWeight(value: number, unit: WeightUnit): string {
+export function calculateOptionalCharges(
+  charge1Input: number | null | undefined,
+  charge2Input: number | null | undefined
+): {
+  charge1: number | null;
+  charge2: number | null;
+  totalCharge: number | null;
+} {
+  const hasC1 = typeof charge1Input === 'number' && Number.isFinite(charge1Input) && charge1Input >= 0;
+  const hasC2 = typeof charge2Input === 'number' && Number.isFinite(charge2Input) && charge2Input >= 0;
+
+  const c1Paise = hasC1 ? Math.round(charge1Input * 100) : null;
+  const c2Paise = hasC2 ? Math.round(charge2Input * 100) : null;
+
+  if (c1Paise === null && c2Paise === null) {
+    return { charge1: null, charge2: null, totalCharge: null };
+  }
+
+  const totalPaise = (c1Paise ?? 0) + (c2Paise ?? 0);
+  return {
+    charge1: c1Paise !== null ? c1Paise / 100 : null,
+    charge2: c2Paise !== null ? c2Paise / 100 : null,
+    totalCharge: totalPaise / 100,
+  };
+}
+
+export function formatWeight(value: number | null | undefined, unit: WeightUnit): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   const formatted = new Intl.NumberFormat('en-IN', {
     minimumFractionDigits: unit === 'Ton' ? 2 : 0,
     maximumFractionDigits: 3,
@@ -130,13 +203,14 @@ export function kgToUnit(kg: number, unit: WeightUnit): number {
   return Math.round(kg * 1000) / 1000;
 }
 
-export function formatINR(amount: number): string {
+export function formatINR(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount || 0);
+  }).format(amount);
 }
 
 /**
@@ -186,6 +260,13 @@ export function formatDateDDMMYYYY(yyyyMmDd: string): string {
   return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
+export function formatDateSlashDDMMYYYY(yyyyMmDd?: string | null): string {
+  if (!yyyyMmDd) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyyMmDd.trim());
+  if (!match) return yyyyMmDd.trim();
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
 export function formatTimestampKolkata(ts?: Timestamp | null): string {
   if (!ts) return '—';
   try {
@@ -227,22 +308,26 @@ export function exportEntriesToExcel(entries: VehicleEntry[], filename = 'ctc-ve
     'Entry ID': e.id,
     'Entry Date': formatDateDDMMYYYY(e.entryDate),
     'Entry Time': e.entryTime,
-    'Toll Plaza': e.tollPlazaName,
+    'Toll Plaza': e.tollPlazaName || '',
     'RST Number': e.rstNumber,
     'Vehicle Number': e.vehicleNumber,
-    Supplier: e.supplierName,
-    Transporter: e.transporterName,
-    Location: e.locationName,
-    Material: e.materialName,
-    'Gross Weight': e.grossWeight,
-    'Tare Weight': e.tareWeight,
-    'Net Weight': e.netWeight,
+    Supplier: e.supplierName || '',
+    Transporter: e.transporterName || '',
+    Location: e.locationName || '',
+    Material: e.materialName || '',
+    'Gross Weight': e.grossWeight ?? '',
+    'Gross Weight Date': e.grossWeightDate ? formatDateDDMMYYYY(e.grossWeightDate) : '',
+    'Gross Weight Time': e.grossWeightTime || '',
+    'Tare Weight': e.tareWeight ?? '',
+    'Tare Weight Date': e.tareWeightDate ? formatDateDDMMYYYY(e.tareWeightDate) : '',
+    'Tare Weight Time': e.tareWeightTime || '',
+    'Net Weight': e.netWeight ?? '',
     Unit: e.weightUnit,
-    'Net Weight (KG)': e.netWeightKg,
-    'Charge 1 (INR)': e.charge1,
-    'Charge 2 (INR)': e.charge2,
-    'Total Charge (INR)': e.totalCharge,
-    Operator: e.operatorName,
+    'Net Weight (KG)': e.netWeightKg ?? '',
+    'Charge 1 (INR)': e.charge1 ?? '',
+    'Charge 2 (INR)': e.charge2 ?? '',
+    'Total Charge (INR)': e.totalCharge ?? '',
+    Operator: e.operatorName || '',
     'Created By': e.createdByName,
     Status: e.status,
   }));
@@ -301,20 +386,20 @@ export function entriesToExportRows(entries: VehicleEntry[]): Record<string, str
   return entries.map((e) => ({
     'Entry Date': formatDateDDMMYYYY(e.entryDate),
     'Entry Time': e.entryTime,
-    'Toll Plaza': e.tollPlazaName,
+    'Toll Plaza': e.tollPlazaName || '',
     'RST Number': e.rstNumber,
     'Vehicle Number': e.vehicleNumber,
-    Supplier: e.supplierName,
-    Transporter: e.transporterName,
-    Location: e.locationName,
-    Material: e.materialName,
-    'Gross Weight': `${e.grossWeight} ${e.weightUnit}`,
-    'Tare Weight': `${e.tareWeight} ${e.weightUnit}`,
-    'Net Weight': `${e.netWeight} ${e.weightUnit}`,
-    'Charge 1': e.charge1,
-    'Charge 2': e.charge2,
-    'Total Charge': e.totalCharge,
-    Operator: e.operatorName,
+    Supplier: e.supplierName || '',
+    Transporter: e.transporterName || '',
+    Location: e.locationName || '',
+    Material: e.materialName || '',
+    'Gross Weight': e.grossWeight !== null && e.grossWeight !== undefined ? `${e.grossWeight} ${e.weightUnit}` : '',
+    'Tare Weight': e.tareWeight !== null && e.tareWeight !== undefined ? `${e.tareWeight} ${e.weightUnit}` : '',
+    'Net Weight': e.netWeight !== null && e.netWeight !== undefined ? `${e.netWeight} ${e.weightUnit}` : '',
+    'Charge 1': e.charge1 ?? '',
+    'Charge 2': e.charge2 ?? '',
+    'Total Charge': e.totalCharge ?? '',
+    Operator: e.operatorName || '',
     'Created By': e.createdByName,
   }));
 }

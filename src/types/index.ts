@@ -57,19 +57,23 @@ export interface VehicleEntry {
   locationName: string;
   materialId: string;
   materialName: string;
-  grossWeight: number;
-  tareWeight: number;
-  netWeight: number;
+  grossWeight: number | null;
+  tareWeight: number | null;
+  netWeight: number | null;
   weightUnit: WeightUnit;
-  grossWeightKg: number;
-  tareWeightKg: number;
-  netWeightKg: number;
+  grossWeightKg: number | null;
+  tareWeightKg: number | null;
+  netWeightKg: number | null;
+  grossWeightDate?: string | null; // YYYY-MM-DD (optional)
+  grossWeightTime?: string | null; // HH:mm (optional)
+  tareWeightDate?: string | null; // YYYY-MM-DD (optional)
+  tareWeightTime?: string | null; // HH:mm (optional)
   entryDate: string; // YYYY-MM-DD (Asia/Kolkata)
   entryTime: string; // HH:mm (Asia/Kolkata)
   entryTimestamp: number; // Epoch ms
-  charge1: number;
-  charge2: number;
-  totalCharge: number;
+  charge1: number | null;
+  charge2: number | null;
+  totalCharge: number | null;
   operatorId: string;
   operatorName: string;
   createdBy: string;
@@ -143,19 +147,29 @@ export interface AppSettings {
 export type PaperSizeOption = 'continuous' | 'a4' | 'a5' | 'custom';
 export type MonospaceFontOption = 'Courier New' | 'Lucida Console' | 'Consolas' | 'monospace';
 export type PageOrientation = 'portrait' | 'landscape';
+export type TextAlignment = 'left' | 'center' | 'right';
+export type SeparatorStyle = 'dashed' | 'dotted' | 'equals';
 
 export interface PrintConfig {
+  companyName: string;
+  branchName: string;
+  headerText: string;
+  subtitle: string;
   paperSize: PaperSizeOption;
   paperWidthMm: number;
   paperHeightMm: number;
   charactersPerLine: 80 | 132;
   fontFamily: MonospaceFontOption;
   fontSizePt: number;
+  characterSpacingPx: number;
   lineSpacing: number;
   leftMarginMm: number;
   topMarginMm: number;
   copies: number;
   orientation: PageOrientation;
+  headerAlignment: TextAlignment;
+  footerAlignment: TextAlignment;
+  separatorStyle: SeparatorStyle;
   autoCut: boolean;
   showPreviewBeforePrint: boolean;
   prePrintedForm: boolean;
@@ -176,13 +190,17 @@ export interface VehicleEntryInput {
   locationName: string;
   materialId: string;
   materialName: string;
-  grossWeight: number;
-  tareWeight: number;
+  grossWeight: number | null;
+  tareWeight: number | null;
+  grossWeightDate?: string | null;
+  grossWeightTime?: string | null;
+  tareWeightDate?: string | null;
+  tareWeightTime?: string | null;
   weightUnit: WeightUnit;
   entryDate: string; // YYYY-MM-DD
   entryTime: string; // HH:mm
-  charge1: number;
-  charge2: number;
+  charge1: number | null;
+  charge2: number | null;
   operatorId: string;
   operatorName: string;
 }

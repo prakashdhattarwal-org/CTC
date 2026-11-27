@@ -67,6 +67,7 @@ export const VehicleRecordsPage: React.FC = () => {
   const [dotMatrixTarget, setDotMatrixTarget] = useState<{
     entry: VehicleEntry;
     isReprint: boolean;
+    forcePreview: boolean;
   } | null>(null);
   const [confirmState, setConfirmState] = useState<{
     type: 'archive' | 'delete';
@@ -118,8 +119,8 @@ export const VehicleRecordsPage: React.FC = () => {
       .sort((a, b) => {
         let cmp = 0;
         if (sortKey === 'entryTimestamp') cmp = a.entryTimestamp - b.entryTimestamp;
-        else if (sortKey === 'netWeightKg') cmp = a.netWeightKg - b.netWeightKg;
-        else if (sortKey === 'totalCharge') cmp = a.totalCharge - b.totalCharge;
+        else if (sortKey === 'netWeightKg') cmp = (a.netWeightKg ?? -1) - (b.netWeightKg ?? -1);
+        else if (sortKey === 'totalCharge') cmp = (a.totalCharge ?? -1) - (b.totalCharge ?? -1);
         else if (sortKey === 'vehicleNumber') cmp = a.vehicleNumber.localeCompare(b.vehicleNumber);
         else if (sortKey === 'rstNumber') cmp = a.rstNumber.localeCompare(b.rstNumber);
         return sortDir === 'asc' ? cmp : -cmp;
@@ -508,25 +509,25 @@ export const VehicleRecordsPage: React.FC = () => {
                       {formatDateDDMMYYYY(row.entryDate)}{' '}
                       <span className="text-slate-400">{row.entryTime}</span>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.tollPlazaName}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.tollPlazaName || '—'}</td>
                     <td className="px-3 py-2.5 font-mono-tabular font-semibold text-blue-900 whitespace-nowrap">
                       {row.rstNumber}
                     </td>
                     <td className="px-3 py-2.5 font-mono-tabular font-semibold text-slate-900 whitespace-nowrap">
                       {row.vehicleNumber}
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.supplierName}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.transporterName}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.locationName}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.materialName}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.supplierName || '—'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.transporterName || '—'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.locationName || '—'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.materialName || '—'}</td>
                     <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
-                      {row.grossWeight}
+                      {row.grossWeight !== null && row.grossWeight !== undefined ? row.grossWeight : '—'}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
-                      {row.tareWeight}
+                      {row.tareWeight !== null && row.tareWeight !== undefined ? row.tareWeight : '—'}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono-tabular font-semibold whitespace-nowrap">
-                      {row.netWeight}
+                      {row.netWeight !== null && row.netWeight !== undefined ? row.netWeight : '—'}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{row.weightUnit}</td>
                     <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
@@ -538,7 +539,7 @@ export const VehicleRecordsPage: React.FC = () => {
                     <td className="px-3 py-2.5 text-right font-mono-tabular font-semibold whitespace-nowrap">
                       {formatINR(row.totalCharge)}
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{row.operatorName}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.operatorName || '—'}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-slate-500">
                       {row.createdByName}
                     </td>
@@ -554,12 +555,24 @@ export const VehicleRecordsPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDotMatrixTarget({ entry: row, isReprint: false })}
+                          onClick={() =>
+                            setDotMatrixTarget({ entry: row, isReprint: false, forcePreview: false })
+                          }
                           title="Print Dot Matrix"
                           className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded"
                         >
                           <Printer className="w-3 h-3" />
                           DM
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDotMatrixTarget({ entry: row, isReprint: false, forcePreview: true })
+                          }
+                          title="Dot Matrix Print Preview"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded"
+                        >
+                          Preview
                         </button>
                         <button
                           type="button"
@@ -572,7 +585,9 @@ export const VehicleRecordsPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDotMatrixTarget({ entry: row, isReprint: true })}
+                          onClick={() =>
+                            setDotMatrixTarget({ entry: row, isReprint: true, forcePreview: false })
+                          }
                           title="Print Again (Reprint)"
                           className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 hover:bg-slate-100 rounded"
                         >
@@ -665,6 +680,7 @@ export const VehicleRecordsPage: React.FC = () => {
         entry={dotMatrixTarget?.entry ?? null}
         printConfig={printConfig}
         isReprint={dotMatrixTarget?.isReprint ?? false}
+        forcePreview={dotMatrixTarget?.forcePreview ?? false}
         onClose={() => setDotMatrixTarget(null)}
       />
 

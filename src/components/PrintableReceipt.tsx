@@ -2,7 +2,12 @@ import React from 'react';
 import { Printer } from 'lucide-react';
 import { CtcLogo } from '@/src/components/CtcLogo';
 import type { VehicleEntry } from '@/src/types';
-import { formatDateDDMMYYYY, formatINR, formatWeight } from '@/src/utils/formatters';
+import {
+  formatDateDDMMYYYY,
+  formatDateSlashDDMMYYYY,
+  formatINR,
+  formatWeight,
+} from '@/src/utils/formatters';
 
 interface PrintableReceiptProps {
   entry: VehicleEntry;
@@ -61,7 +66,7 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
         <div>
           <div className="text-xs text-slate-500">Toll Plaza</div>
           <div className="text-base font-semibold text-slate-900 mt-0.5">
-            {entry.tollPlazaName}
+            {entry.tollPlazaName || '—'}
           </div>
         </div>
       </div>
@@ -70,19 +75,19 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-5 border-b border-slate-200 text-sm">
         <div>
           <div className="text-xs text-slate-500">Supplier</div>
-          <div className="font-medium text-slate-900 mt-0.5">{entry.supplierName}</div>
+          <div className="font-medium text-slate-900 mt-0.5">{entry.supplierName || '—'}</div>
         </div>
         <div>
           <div className="text-xs text-slate-500">Transporter</div>
-          <div className="font-medium text-slate-900 mt-0.5">{entry.transporterName}</div>
+          <div className="font-medium text-slate-900 mt-0.5">{entry.transporterName || '—'}</div>
         </div>
         <div>
           <div className="text-xs text-slate-500">Location</div>
-          <div className="font-medium text-slate-900 mt-0.5">{entry.locationName}</div>
+          <div className="font-medium text-slate-900 mt-0.5">{entry.locationName || '—'}</div>
         </div>
         <div>
           <div className="text-xs text-slate-500">Material</div>
-          <div className="font-medium text-slate-900 mt-0.5">{entry.materialName}</div>
+          <div className="font-medium text-slate-900 mt-0.5">{entry.materialName || '—'}</div>
         </div>
       </div>
 
@@ -97,12 +102,24 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
             <div className="text-base font-mono-tabular font-semibold text-slate-900 mt-0.5">
               {formatWeight(entry.grossWeight, entry.weightUnit)}
             </div>
+            {(entry.grossWeightDate || entry.grossWeightTime) && (
+              <div className="text-[11px] font-mono-tabular text-slate-500 mt-0.5">
+                {entry.grossWeightDate ? formatDateSlashDDMMYYYY(entry.grossWeightDate) : ''}{' '}
+                {entry.grossWeightTime || ''}
+              </div>
+            )}
           </div>
           <div>
             <div className="text-xs text-slate-500">Tare Weight</div>
             <div className="text-base font-mono-tabular font-semibold text-slate-900 mt-0.5">
               {formatWeight(entry.tareWeight, entry.weightUnit)}
             </div>
+            {(entry.tareWeightDate || entry.tareWeightTime) && (
+              <div className="text-[11px] font-mono-tabular text-slate-500 mt-0.5">
+                {entry.tareWeightDate ? formatDateSlashDDMMYYYY(entry.tareWeightDate) : ''}{' '}
+                {entry.tareWeightTime || ''}
+              </div>
+            )}
           </div>
           <div>
             <div className="text-xs text-slate-500">Net Weight</div>
@@ -136,7 +153,7 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
       <div className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs text-slate-600">
         <div>
           <div>
-            Operator: <span className="font-medium text-slate-900">{entry.operatorName}</span>
+            Operator: <span className="font-medium text-slate-900">{entry.operatorName || '—'}</span>
           </div>
           <div className="mt-1">
             Recorded By: <span className="font-medium text-slate-900">{entry.createdByName}</span>

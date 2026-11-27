@@ -31,6 +31,22 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isOptionalId(id) {
+      return id is string && id.size() <= 128 && (id == '' || id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isNullableNonNegNumber(val) {
+      return val == null || (val is number && val >= 0);
+    }
+
+    function isOptionalDateStr(val) {
+      return val == null || (val is string && (val == '' || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$'))));
+    }
+
+    function isOptionalTimeStr(val) {
+      return val == null || (val is string && (val == '' || (val.size() == 5 && val.matches('^\\d{2}:\\d{2}$'))));
+    }
+
     function isBootstrapAdmin() {
       return isVerifiedUser() && request.auth.token.email == 'prakashinfosys1234@gmail.com';
     }
@@ -123,42 +139,55 @@ service cloud.firestore {
           'transporterId', 'transporterName', 'locationId', 'locationName',
           'materialId', 'materialName', 'grossWeight', 'tareWeight', 'netWeight',
           'weightUnit', 'grossWeightKg', 'tareWeightKg', 'netWeightKg',
+          'grossWeightDate', 'grossWeightTime', 'tareWeightDate', 'tareWeightTime',
           'entryDate', 'entryTime', 'entryTimestamp', 'charge1', 'charge2',
           'totalCharge', 'operatorId', 'operatorName', 'createdBy', 'createdByName',
           'createdAt', 'updatedBy', 'updatedByName', 'updatedAt', 'status'
         ]) &&
         data.id is string && data.id == entryId && isValidId(data.id) &&
-        isValidId(data.tollPlazaId) &&
-        data.tollPlazaName is string && data.tollPlazaName.size() >= 1 && data.tollPlazaName.size() <= 150 &&
+        isOptionalId(data.tollPlazaId) &&
+        data.tollPlazaName is string && data.tollPlazaName.size() <= 150 &&
         data.rstNumber is string && data.rstNumber.size() >= 1 && data.rstNumber.size() <= 60 &&
         data.normalizedRstNumber is string && data.normalizedRstNumber.size() >= 1 && data.normalizedRstNumber.size() <= 60 &&
         data.normalizedRstNumber.matches('^[A-Z0-9_\\-]+$') &&
         data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40 &&
         data.normalizedVehicleNumber is string && data.normalizedVehicleNumber.size() >= 3 && data.normalizedVehicleNumber.size() <= 40 &&
         data.normalizedVehicleNumber.matches('^[A-Z0-9\\-]+$') &&
-        isValidId(data.supplierId) &&
-        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 150 &&
-        isValidId(data.transporterId) &&
-        data.transporterName is string && data.transporterName.size() >= 1 && data.transporterName.size() <= 150 &&
-        isValidId(data.locationId) &&
-        data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 150 &&
-        isValidId(data.materialId) &&
-        data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 150 &&
-        data.grossWeight is number && data.grossWeight >= 0 &&
-        data.tareWeight is number && data.tareWeight >= 0 && data.tareWeight <= data.grossWeight &&
-        data.netWeight is number && data.netWeight >= 0 &&
+        isOptionalId(data.supplierId) &&
+        data.supplierName is string && data.supplierName.size() <= 150 &&
+        isOptionalId(data.transporterId) &&
+        data.transporterName is string && data.transporterName.size() <= 150 &&
+        isOptionalId(data.locationId) &&
+        data.locationName is string && data.locationName.size() <= 150 &&
+        isOptionalId(data.materialId) &&
+        data.materialName is string && data.materialName.size() <= 150 &&
+        isNullableNonNegNumber(data.grossWeight) &&
+        isNullableNonNegNumber(data.tareWeight) &&
+        isNullableNonNegNumber(data.netWeight) &&
+        (
+          !(data.grossWeight is number && data.tareWeight is number) ||
+          (data.tareWeight <= data.grossWeight && data.netWeight is number)
+        ) &&
         data.weightUnit in ['KG', 'Ton'] &&
-        data.grossWeightKg is number && data.grossWeightKg >= 0 &&
-        data.tareWeightKg is number && data.tareWeightKg >= 0 && data.tareWeightKg <= data.grossWeightKg &&
-        data.netWeightKg is number && data.netWeightKg >= 0 &&
+        isNullableNonNegNumber(data.grossWeightKg) &&
+        isNullableNonNegNumber(data.tareWeightKg) &&
+        isNullableNonNegNumber(data.netWeightKg) &&
+        (
+          !(data.grossWeightKg is number && data.tareWeightKg is number) ||
+          (data.tareWeightKg <= data.grossWeightKg && data.netWeightKg is number)
+        ) &&
+        (!('grossWeightDate' in data) || isOptionalDateStr(data.grossWeightDate)) &&
+        (!('grossWeightTime' in data) || isOptionalTimeStr(data.grossWeightTime)) &&
+        (!('tareWeightDate' in data) || isOptionalDateStr(data.tareWeightDate)) &&
+        (!('tareWeightTime' in data) || isOptionalTimeStr(data.tareWeightTime)) &&
         data.entryDate is string && data.entryDate.size() == 10 && data.entryDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         data.entryTime is string && data.entryTime.size() == 5 && data.entryTime.matches('^\\d{2}:\\d{2}$') &&
         data.entryTimestamp is number && data.entryTimestamp > 0 &&
-        data.charge1 is number && data.charge1 >= 0 &&
-        data.charge2 is number && data.charge2 >= 0 &&
-        data.totalCharge is number && data.totalCharge >= 0 &&
-        isValidId(data.operatorId) &&
-        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 120 &&
+        isNullableNonNegNumber(data.charge1) &&
+        isNullableNonNegNumber(data.charge2) &&
+        isNullableNonNegNumber(data.totalCharge) &&
+        isOptionalId(data.operatorId) &&
+        data.operatorName is string && data.operatorName.size() <= 120 &&
         isValidId(data.createdBy) &&
         data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
         data.createdAt is timestamp &&
@@ -295,28 +324,42 @@ service cloud.firestore {
 
     function isValidPrintConfig(data) {
       return data.keys().hasAll([
+          'companyName', 'branchName', 'headerText', 'subtitle',
           'paperSize', 'paperWidthMm', 'paperHeightMm', 'charactersPerLine',
-          'fontFamily', 'fontSizePt', 'lineSpacing', 'leftMarginMm', 'topMarginMm',
-          'copies', 'orientation', 'autoCut', 'showPreviewBeforePrint',
-          'prePrintedForm', 'updatedBy', 'updatedAt'
+          'fontFamily', 'fontSizePt', 'characterSpacingPx', 'lineSpacing',
+          'leftMarginMm', 'topMarginMm', 'copies', 'orientation',
+          'headerAlignment', 'footerAlignment', 'separatorStyle',
+          'autoCut', 'showPreviewBeforePrint', 'prePrintedForm',
+          'updatedBy', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
+          'companyName', 'branchName', 'headerText', 'subtitle',
           'paperSize', 'paperWidthMm', 'paperHeightMm', 'charactersPerLine',
-          'fontFamily', 'fontSizePt', 'lineSpacing', 'leftMarginMm', 'topMarginMm',
-          'copies', 'orientation', 'autoCut', 'showPreviewBeforePrint',
-          'prePrintedForm', 'updatedBy', 'updatedAt'
+          'fontFamily', 'fontSizePt', 'characterSpacingPx', 'lineSpacing',
+          'leftMarginMm', 'topMarginMm', 'copies', 'orientation',
+          'headerAlignment', 'footerAlignment', 'separatorStyle',
+          'autoCut', 'showPreviewBeforePrint', 'prePrintedForm',
+          'updatedBy', 'updatedAt'
         ]) &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 150 &&
+        data.branchName is string && data.branchName.size() <= 120 &&
+        data.headerText is string && data.headerText.size() <= 150 &&
+        data.subtitle is string && data.subtitle.size() <= 150 &&
         data.paperSize in ['continuous', 'a4', 'a5', 'custom'] &&
         data.paperWidthMm is number && data.paperWidthMm >= 50 && data.paperWidthMm <= 500 &&
         data.paperHeightMm is number && data.paperHeightMm >= 50 && data.paperHeightMm <= 600 &&
         data.charactersPerLine in [80, 132] &&
         data.fontFamily in ['Courier New', 'Lucida Console', 'Consolas', 'monospace'] &&
         data.fontSizePt is number && data.fontSizePt >= 7 && data.fontSizePt <= 18 &&
+        data.characterSpacingPx is number && data.characterSpacingPx >= 0 && data.characterSpacingPx <= 4 &&
         data.lineSpacing is number && data.lineSpacing >= 1 && data.lineSpacing <= 2.5 &&
         data.leftMarginMm is number && data.leftMarginMm >= 0 && data.leftMarginMm <= 50 &&
         data.topMarginMm is number && data.topMarginMm >= 0 && data.topMarginMm <= 50 &&
         data.copies is number && data.copies >= 1 && data.copies <= 5 &&
         data.orientation in ['portrait', 'landscape'] &&
+        data.headerAlignment in ['left', 'center', 'right'] &&
+        data.footerAlignment in ['left', 'center', 'right'] &&
+        data.separatorStyle in ['dashed', 'dotted', 'equals'] &&
         data.autoCut is bool &&
         data.showPreviewBeforePrint is bool &&
         data.prePrintedForm is bool &&
@@ -388,7 +431,7 @@ service cloud.firestore {
         isValidVehicleEntry(incoming(), entryId) &&
         incoming().createdBy == request.auth.uid &&
         incoming().updatedBy == request.auth.uid &&
-        (isAdmin() || incoming().operatorId == request.auth.uid) &&
+        (isAdmin() || incoming().operatorId == '' || incoming().operatorId == request.auth.uid) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         incoming().status == 'active' &&
@@ -413,6 +456,7 @@ service cloud.firestore {
               'transporterId', 'transporterName', 'locationId', 'locationName',
               'materialId', 'materialName', 'grossWeight', 'tareWeight', 'netWeight',
               'weightUnit', 'grossWeightKg', 'tareWeightKg', 'netWeightKg',
+              'grossWeightDate', 'grossWeightTime', 'tareWeightDate', 'tareWeightTime',
               'entryDate', 'entryTime', 'entryTimestamp', 'charge1', 'charge2',
               'totalCharge', 'updatedBy', 'updatedByName', 'updatedAt'
             ])

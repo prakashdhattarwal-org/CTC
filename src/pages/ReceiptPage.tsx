@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, FileText, Printer, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Eye, FileText, Printer, RefreshCw } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/src/firebase/firebaseConfig';
 import { useData } from '@/src/context/DataContext';
@@ -13,9 +13,14 @@ export const ReceiptPage: React.FC = () => {
   const { entries, printConfig } = useData();
   const [entry, setEntry] = useState<VehicleEntry | null>(null);
   const [loading, setLoading] = useState(true);
-  const [dmState, setDmState] = useState<{ open: boolean; isReprint: boolean }>({
+  const [dmState, setDmState] = useState<{
+    open: boolean;
+    isReprint: boolean;
+    forcePreview: boolean;
+  }>({
     open: false,
     isReprint: false,
+    forcePreview: false,
   });
 
   useEffect(() => {
@@ -55,11 +60,19 @@ export const ReceiptPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setDmState({ open: true, isReprint: false })}
+              onClick={() => setDmState({ open: true, isReprint: false, forcePreview: false })}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium rounded-lg"
             >
               <Printer className="w-4 h-4" />
               Print Dot Matrix
+            </button>
+            <button
+              type="button"
+              onClick={() => setDmState({ open: true, isReprint: false, forcePreview: true })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-medium rounded-lg"
+            >
+              <Eye className="w-4 h-4" />
+              Print Preview
             </button>
             <button
               type="button"
@@ -71,7 +84,7 @@ export const ReceiptPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setDmState({ open: true, isReprint: true })}
+              onClick={() => setDmState({ open: true, isReprint: true, forcePreview: false })}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium rounded-lg"
             >
               <RefreshCw className="w-4 h-4" />
@@ -93,6 +106,7 @@ export const ReceiptPage: React.FC = () => {
             entry={entry}
             printConfig={printConfig}
             isReprint={dmState.isReprint}
+            forcePreview={dmState.forcePreview}
             onClose={() => setDmState((prev) => ({ ...prev, open: false }))}
           />
         </>

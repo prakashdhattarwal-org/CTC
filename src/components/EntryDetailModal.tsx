@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, History, Pencil, Printer, RefreshCw, X } from 'lucide-react';
+import { Eye, FileText, History, Pencil, Printer, RefreshCw, X } from 'lucide-react';
 import { useData } from '@/src/context/DataContext';
 import { DotMatrixPrint } from '@/src/components/DotMatrixPrint';
 import type { VehicleEntry } from '@/src/types';
 import {
   formatDateDDMMYYYY,
+  formatDateSlashDDMMYYYY,
   formatINR,
   formatTimestampKolkata,
   formatWeight,
@@ -25,9 +26,14 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
   onEdit,
 }) => {
   const { printConfig } = useData();
-  const [dmState, setDmState] = useState<{ open: boolean; isReprint: boolean }>({
+  const [dmState, setDmState] = useState<{
+    open: boolean;
+    isReprint: boolean;
+    forcePreview: boolean;
+  }>({
     open: false,
     isReprint: false,
+    forcePreview: false,
   });
 
   if (!entry) return null;
@@ -72,7 +78,9 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
               </div>
               <div>
                 <div className="text-xs text-slate-500">Toll Plaza</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.tollPlazaName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.tollPlazaName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">RST Number</div>
@@ -82,23 +90,33 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
               </div>
               <div>
                 <div className="text-xs text-slate-500">Supplier</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.supplierName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.supplierName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Transporter</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.transporterName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.transporterName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Location</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.locationName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.locationName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Material</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.materialName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.materialName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Operator</div>
-                <div className="font-medium text-slate-900 mt-0.5">{entry.operatorName}</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {entry.operatorName || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Created By</div>
@@ -112,12 +130,24 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
                 <div className="text-base font-mono-tabular font-semibold text-slate-900 mt-0.5">
                   {formatWeight(entry.grossWeight, entry.weightUnit)}
                 </div>
+                {(entry.grossWeightDate || entry.grossWeightTime) && (
+                  <div className="text-[11px] font-mono-tabular text-slate-500 mt-0.5">
+                    {entry.grossWeightDate ? formatDateSlashDDMMYYYY(entry.grossWeightDate) : ''}{' '}
+                    {entry.grossWeightTime || ''}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-xs text-slate-500">Tare Weight</div>
                 <div className="text-base font-mono-tabular font-semibold text-slate-900 mt-0.5">
                   {formatWeight(entry.tareWeight, entry.weightUnit)}
                 </div>
+                {(entry.tareWeightDate || entry.tareWeightTime) && (
+                  <div className="text-[11px] font-mono-tabular text-slate-500 mt-0.5">
+                    {entry.tareWeightDate ? formatDateSlashDDMMYYYY(entry.tareWeightDate) : ''}{' '}
+                    {entry.tareWeightTime || ''}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-xs text-slate-500">Net Weight</div>
@@ -178,11 +208,19 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => setDmState({ open: true, isReprint: false })}
+                onClick={() => setDmState({ open: true, isReprint: false, forcePreview: false })}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print Dot Matrix
+              </button>
+              <button
+                type="button"
+                onClick={() => setDmState({ open: true, isReprint: false, forcePreview: true })}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Print Preview
               </button>
               <Link
                 to={`/receipt/${entry.id}`}
@@ -193,7 +231,7 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
               </Link>
               <button
                 type="button"
-                onClick={() => setDmState({ open: true, isReprint: true })}
+                onClick={() => setDmState({ open: true, isReprint: true, forcePreview: false })}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -209,6 +247,7 @@ export const EntryDetailModal: React.FC<EntryDetailModalProps> = ({
         entry={entry}
         printConfig={printConfig}
         isReprint={dmState.isReprint}
+        forcePreview={dmState.forcePreview}
         onClose={() => setDmState((prev) => ({ ...prev, open: false }))}
       />
     </>

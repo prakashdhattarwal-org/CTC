@@ -17,6 +17,7 @@ interface DotMatrixPrintProps {
   printConfig: PrintConfig;
   mode?: 'entry' | 'test';
   isReprint?: boolean;
+  forcePreview?: boolean;
   onClose: () => void;
 }
 
@@ -42,6 +43,7 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
   printConfig,
   mode = 'entry',
   isReprint = false,
+  forcePreview = false,
   onClose,
 }) => {
   const [resolvedEntry, setResolvedEntry] = useState<VehicleEntry | null>(entry ?? null);
@@ -101,10 +103,11 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
     };
   }, [open, printConfig]);
 
-  // Trigger browser print automatically when preview-before-print is disabled
+  // Trigger browser print automatically when preview-before-print is disabled and forcePreview is false
   useEffect(() => {
     if (
       open &&
+      !forcePreview &&
       !printConfig.showPreviewBeforePrint &&
       !loadingOriginal &&
       !autoTriggeredRef.current &&
@@ -116,7 +119,7 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
       }, 120);
       return () => window.clearTimeout(timer);
     }
-  }, [open, printConfig.showPreviewBeforePrint, loadingOriginal, mode, resolvedEntry]);
+  }, [open, forcePreview, printConfig.showPreviewBeforePrint, loadingOriginal, mode, resolvedEntry]);
 
   const slipPages = useMemo(() => {
     if (mode === 'test') {
@@ -146,6 +149,8 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
     printConfig.fontFamily === 'monospace'
       ? 'monospace'
       : `'${printConfig.fontFamily}', 'Courier New', Courier, monospace`;
+
+  const charSpacing = `${printConfig.characterSpacingPx ?? 0}px`;
 
   const effectiveWidthMm =
     printConfig.paperSize === 'a4'
@@ -182,9 +187,10 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
                     : 'Dot Matrix Print Preview'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                {printConfig.paperSize.toUpperCase()} ({effectiveWidthMm}mm wide) ·{' '}
-                {printConfig.charactersPerLine} chars/line · {printConfig.fontFamily} {printConfig.fontSizePt}pt ·{' '}
-                {printConfig.copies} {printConfig.copies === 1 ? 'copy' : 'copies'} · Left {printConfig.leftMarginMm}mm / Top {printConfig.topMarginMm}mm
+                {printConfig.paperSize.toUpperCase()} ({effectiveWidthMm}x{printConfig.paperHeightMm}mm) ·{' '}
+                {printConfig.charactersPerLine} cols · {printConfig.fontFamily} {printConfig.fontSizePt}pt ·{' '}
+                Char gap {printConfig.characterSpacingPx ?? 0}px · Line {printConfig.lineSpacing} ·{' '}
+                {printConfig.copies} {printConfig.copies === 1 ? 'copy' : 'copies'} · L {printConfig.leftMarginMm}mm / T {printConfig.topMarginMm}mm
               </p>
             </div>
 
@@ -255,6 +261,7 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
                           fontFamily: fontStack,
                           fontSize: `${printConfig.fontSizePt}pt`,
                           lineHeight: printConfig.lineSpacing,
+                          letterSpacing: charSpacing,
                         }}
                       >
                         {slipText}
@@ -266,6 +273,7 @@ export const DotMatrixPrint: React.FC<DotMatrixPrintProps> = ({
                             fontFamily: fontStack,
                             fontSize: `${printConfig.fontSizePt}pt`,
                             lineHeight: printConfig.lineSpacing,
+                            letterSpacing: charSpacing,
                           }}
                         >
                           {'- '.repeat(Math.floor(printConfig.charactersPerLine / 2))}

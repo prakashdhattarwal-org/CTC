@@ -19,10 +19,11 @@ import type {
   VehicleSummary,
 } from '@/src/types';
 import {
-  calculateCharges,
-  calculateWeights,
+  calculateOptionalCharges,
+  calculateOptionalWeights,
   formatVehicleNumberDisplay,
   generateSafeId,
+  getNowInKolkata,
   normalizeRstNumber,
   normalizeVehicleNumber,
   toKolkataTimestamp,
@@ -31,6 +32,28 @@ import {
 interface ActorInfo {
   uid: string;
   name: string;
+}
+
+function normalizeRequiredDate(val: string | null | undefined, fallback: string): string {
+  const trimmed = (val ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function normalizeRequiredTime(val: string | null | undefined, fallback: string): string {
+  const trimmed = (val ?? '').trim();
+  const match = /^(\d{2}:\d{2})/.exec(trimmed);
+  return match ? match[1] : fallback;
+}
+
+function normalizeOptionalDate(val: string | null | undefined): string | null {
+  const trimmed = (val ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+}
+
+function normalizeOptionalTime(val: string | null | undefined): string | null {
+  const trimmed = (val ?? '').trim();
+  const match = /^(\d{2}:\d{2})/.exec(trimmed);
+  return match ? match[1] : null;
 }
 
 export async function getVehicleSuggestion(
@@ -72,19 +95,37 @@ export async function createVehicleEntry(
   if (normalizedVehicleNumber.length < 3) {
     throw new Error('A valid Vehicle Number (minimum 3 characters) is required.');
   }
-  if (input.grossWeight < 0 || input.tareWeight < 0) {
-    throw new Error('Weights cannot be negative.');
+  if (input.grossWeight !== null && input.grossWeight < 0) {
+    throw new Error('Gross Weight cannot be negative.');
   }
-  if (input.tareWeight > input.grossWeight) {
+  if (input.tareWeight !== null && input.tareWeight < 0) {
+    throw new Error('Tare Weight cannot be negative.');
+  }
+  if (
+    input.grossWeight !== null &&
+    input.tareWeight !== null &&
+    input.tareWeight > input.grossWeight
+  ) {
     throw new Error('Tare Weight cannot exceed Gross Weight.');
   }
-  if (input.charge1 < 0 || input.charge2 < 0) {
+  if (
+    (input.charge1 !== null && input.charge1 < 0) ||
+    (input.charge2 !== null && input.charge2 < 0)
+  ) {
     throw new Error('Transport charges cannot be negative.');
   }
 
-  const weights = calculateWeights(input.grossWeight, input.tareWeight, input.weightUnit);
-  const charges = calculateCharges(input.charge1, input.charge2);
-  const entryTimestamp = toKolkataTimestamp(input.entryDate, input.entryTime);
+  const weights = calculateOptionalWeights(input.grossWeight, input.tareWeight, input.weightUnit);
+  const charges = calculateOptionalCharges(input.charge1, input.charge2);
+  const nowIst = getNowInKolkata();
+  const safeEntryDate = normalizeRequiredDate(input.entryDate, nowIst.entryDate);
+  const safeEntryTime = normalizeRequiredTime(input.entryTime, nowIst.entryTime);
+  const safeGrossDate = normalizeOptionalDate(input.grossWeightDate);
+  const safeGrossTime = normalizeOptionalTime(input.grossWeightTime);
+  const safeTareDate = normalizeOptionalDate(input.tareWeightDate);
+  const safeTareTime = normalizeOptionalTime(input.tareWeightTime);
+  const actorName = actor.name.trim().slice(0, 120) || 'Operator';
+  const entryTimestamp = toKolkataTimestamp(safeEntryDate, safeEntryTime);
   const entryId = generateSafeId('ent');
   const logId = generateSafeId('log');
 
@@ -123,19 +164,19 @@ export async function createVehicleEntry(
       // Phase 2: Atomic writes
       const entryPayload = {
         id: entryId,
-        tollPlazaId: input.tollPlazaId,
+        tollPlazaId: input.tollPlazaId || '',
         tollPlazaName: input.tollPlazaName.trim().slice(0, 150),
         rstNumber: rstDisplay.slice(0, 60),
         normalizedRstNumber: normalizedRstNumber.slice(0, 60),
         vehicleNumber: vehicleDisplay.slice(0, 40),
         normalizedVehicleNumber: normalizedVehicleNumber.slice(0, 40),
-        supplierId: input.supplierId,
+        supplierId: input.supplierId || '',
         supplierName: input.supplierName.trim().slice(0, 150),
-        transporterId: input.transporterId,
+        transporterId: input.transporterId || '',
         transporterName: input.transporterName.trim().slice(0, 150),
-        locationId: input.locationId,
+        locationId: input.locationId || '',
         locationName: input.locationName.trim().slice(0, 150),
-        materialId: input.materialId,
+        materialId: input.materialId || '',
         materialName: input.materialName.trim().slice(0, 150),
         grossWeight: weights.grossWeight,
         tareWeight: weights.tareWeight,
@@ -144,19 +185,23 @@ export async function createVehicleEntry(
         grossWeightKg: weights.grossWeightKg,
         tareWeightKg: weights.tareWeightKg,
         netWeightKg: weights.netWeightKg,
-        entryDate: input.entryDate,
-        entryTime: input.entryTime,
+        grossWeightDate: safeGrossDate,
+        grossWeightTime: safeGrossTime,
+        tareWeightDate: safeTareDate,
+        tareWeightTime: safeTareTime,
+        entryDate: safeEntryDate,
+        entryTime: safeEntryTime,
         entryTimestamp,
         charge1: charges.charge1,
         charge2: charges.charge2,
         totalCharge: charges.totalCharge,
-        operatorId: input.operatorId,
+        operatorId: input.operatorId || '',
         operatorName: input.operatorName.trim().slice(0, 120),
         createdBy: actor.uid,
-        createdByName: actor.name.trim().slice(0, 120),
+        createdByName: actorName,
         createdAt: serverTimestamp(),
         updatedBy: actor.uid,
-        updatedByName: actor.name.trim().slice(0, 120),
+        updatedByName: actorName,
         updatedAt: serverTimestamp(),
         status: 'active' as const,
       };
@@ -177,16 +222,21 @@ export async function createVehicleEntry(
       const prevVehicle = vehicleSnap.exists() ? (vehicleSnap.data() as VehicleSummary) : null;
       const firstEntryDate =
         prevVehicle && prevVehicle.firstEntryDate
-          ? prevVehicle.firstEntryDate < input.entryDate
+          ? prevVehicle.firstEntryDate < safeEntryDate
             ? prevVehicle.firstEntryDate
-            : input.entryDate
-          : input.entryDate;
+            : safeEntryDate
+          : safeEntryDate;
       const latestEntryDate =
         prevVehicle && prevVehicle.latestEntryDate
-          ? prevVehicle.latestEntryDate > input.entryDate
+          ? prevVehicle.latestEntryDate > safeEntryDate
             ? prevVehicle.latestEntryDate
-            : input.entryDate
-          : input.entryDate;
+            : safeEntryDate
+          : safeEntryDate;
+
+      const addGrossKg = weights.grossWeightKg ?? 0;
+      const addTareKg = weights.tareWeightKg ?? 0;
+      const addNetKg = weights.netWeightKg ?? 0;
+      const addCharge = charges.totalCharge ?? 0;
 
       tx.set(vehicleRef, {
         vehicleNumber: vehicleDisplay.slice(0, 40),
@@ -195,20 +245,20 @@ export async function createVehicleEntry(
         firstEntryDate,
         latestEntryDate,
         latestEntryTimestamp: Math.max(prevVehicle?.latestEntryTimestamp ?? 0, entryTimestamp),
-        totalGrossWeightKg: Math.round(((prevVehicle?.totalGrossWeightKg ?? 0) + weights.grossWeightKg) * 1000) / 1000,
-        totalTareWeightKg: Math.round(((prevVehicle?.totalTareWeightKg ?? 0) + weights.tareWeightKg) * 1000) / 1000,
-        totalNetWeightKg: Math.round(((prevVehicle?.totalNetWeightKg ?? 0) + weights.netWeightKg) * 1000) / 1000,
-        totalCharges: Math.round(((prevVehicle?.totalCharges ?? 0) + charges.totalCharge) * 100) / 100,
-        lastTollPlazaId: input.tollPlazaId,
-        lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150),
-        lastSupplierId: input.supplierId,
-        lastSupplierName: input.supplierName.trim().slice(0, 150),
-        lastTransporterId: input.transporterId,
-        lastTransporterName: input.transporterName.trim().slice(0, 150),
-        lastLocationId: input.locationId,
-        lastLocationName: input.locationName.trim().slice(0, 150),
-        lastMaterialId: input.materialId,
-        lastMaterialName: input.materialName.trim().slice(0, 150),
+        totalGrossWeightKg: Math.round(((prevVehicle?.totalGrossWeightKg ?? 0) + addGrossKg) * 1000) / 1000,
+        totalTareWeightKg: Math.round(((prevVehicle?.totalTareWeightKg ?? 0) + addTareKg) * 1000) / 1000,
+        totalNetWeightKg: Math.round(((prevVehicle?.totalNetWeightKg ?? 0) + addNetKg) * 1000) / 1000,
+        totalCharges: Math.round(((prevVehicle?.totalCharges ?? 0) + addCharge) * 100) / 100,
+        lastTollPlazaId: input.tollPlazaId || prevVehicle?.lastTollPlazaId || '',
+        lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150) || prevVehicle?.lastTollPlazaName || '',
+        lastSupplierId: input.supplierId || prevVehicle?.lastSupplierId || '',
+        lastSupplierName: input.supplierName.trim().slice(0, 150) || prevVehicle?.lastSupplierName || '',
+        lastTransporterId: input.transporterId || prevVehicle?.lastTransporterId || '',
+        lastTransporterName: input.transporterName.trim().slice(0, 150) || prevVehicle?.lastTransporterName || '',
+        lastLocationId: input.locationId || prevVehicle?.lastLocationId || '',
+        lastLocationName: input.locationName.trim().slice(0, 150) || prevVehicle?.lastLocationName || '',
+        lastMaterialId: input.materialId || prevVehicle?.lastMaterialId || '',
+        lastMaterialName: input.materialName.trim().slice(0, 150) || prevVehicle?.lastMaterialName || '',
         lastWeightUnit: input.weightUnit,
         updatedAt: serverTimestamp(),
       });
@@ -227,12 +277,12 @@ export async function createVehicleEntry(
       tx.set(logRef, {
         id: logId,
         userId: actor.uid,
-        userName: actor.name.slice(0, 120),
+        userName: actorName,
         action: 'VEHICLE_ENTRY_CREATED',
         entityType: 'vehicleEntries',
         recordId: entryId,
-        details: `Created entry ${entryId} for vehicle ${vehicleDisplay} (RST: ${rstDisplay}, Net: ${weights.netWeight} ${input.weightUnit}, Charge: INR ${charges.totalCharge})`,
-        changedFields: ['rstNumber', 'vehicleNumber', 'netWeight', 'totalCharge'],
+        details: `Created entry ${entryId} for vehicle ${vehicleDisplay} (RST: ${rstDisplay}${weights.netWeight !== null ? `, Net: ${weights.netWeight} ${input.weightUnit}` : ''}${charges.totalCharge !== null ? `, Charge: INR ${charges.totalCharge}` : ''})`.slice(0, 1000),
+        changedFields: ['rstNumber', 'vehicleNumber'],
         timestamp: serverTimestamp(),
       });
 
@@ -263,13 +313,37 @@ export async function updateVehicleEntry(
 
   if (!newNormalizedRst) throw new Error('A valid RST Number is required.');
   if (newNormalizedVehicle.length < 3) throw new Error('A valid Vehicle Number is required.');
-  if (input.tareWeight > input.grossWeight) {
+  if (input.grossWeight !== null && input.grossWeight < 0) {
+    throw new Error('Gross Weight cannot be negative.');
+  }
+  if (input.tareWeight !== null && input.tareWeight < 0) {
+    throw new Error('Tare Weight cannot be negative.');
+  }
+  if (
+    input.grossWeight !== null &&
+    input.tareWeight !== null &&
+    input.tareWeight > input.grossWeight
+  ) {
     throw new Error('Tare Weight cannot exceed Gross Weight.');
   }
+  if (
+    (input.charge1 !== null && input.charge1 < 0) ||
+    (input.charge2 !== null && input.charge2 < 0)
+  ) {
+    throw new Error('Transport charges cannot be negative.');
+  }
 
-  const weights = calculateWeights(input.grossWeight, input.tareWeight, input.weightUnit);
-  const charges = calculateCharges(input.charge1, input.charge2);
-  const entryTimestamp = toKolkataTimestamp(input.entryDate, input.entryTime);
+  const weights = calculateOptionalWeights(input.grossWeight, input.tareWeight, input.weightUnit);
+  const charges = calculateOptionalCharges(input.charge1, input.charge2);
+  const nowIst = getNowInKolkata();
+  const safeEntryDate = normalizeRequiredDate(input.entryDate, nowIst.entryDate);
+  const safeEntryTime = normalizeRequiredTime(input.entryTime, nowIst.entryTime);
+  const safeGrossDate = normalizeOptionalDate(input.grossWeightDate);
+  const safeGrossTime = normalizeOptionalTime(input.grossWeightTime);
+  const safeTareDate = normalizeOptionalDate(input.tareWeightDate);
+  const safeTareTime = normalizeOptionalTime(input.tareWeightTime);
+  const actorName = actor.name.trim().slice(0, 120) || 'Operator';
+  const entryTimestamp = toKolkataTimestamp(safeEntryDate, safeEntryTime);
   const rstChanged = newNormalizedRst !== oldNormalizedRst;
   const vehicleChanged = newNormalizedVehicle !== oldNormalizedVehicle;
   const logId = generateSafeId('log');
@@ -295,9 +369,12 @@ export async function updateVehicleEntry(
       const oldVehRef = doc(db, 'vehicles', oldNormalizedVehicle);
       const newVehRef = doc(db, 'vehicles', newNormalizedVehicle);
 
-      const newRstSnap = rstChanged ? await tx.get(newRstRef) : null;
-      const oldVehSnap = await tx.get(oldVehRef);
-      const newVehSnap = vehicleChanged ? await tx.get(newVehRef) : null;
+      const [oldRstSnap, newRstSnap, oldVehSnap, newVehSnap] = await Promise.all([
+        tx.get(oldRstRef),
+        rstChanged ? tx.get(newRstRef) : Promise.resolve(null),
+        tx.get(oldVehRef),
+        vehicleChanged ? tx.get(newVehRef) : Promise.resolve(null),
+      ]);
 
       if (rstChanged && newRstSnap?.exists()) {
         const dup = newRstSnap.data() as RstRegistryEntry;
@@ -307,19 +384,19 @@ export async function updateVehicleEntry(
       }
 
       const updatePayload: Record<string, unknown> = {
-        tollPlazaId: input.tollPlazaId,
+        tollPlazaId: input.tollPlazaId || '',
         tollPlazaName: input.tollPlazaName.trim().slice(0, 150),
         rstNumber: rstDisplay.slice(0, 60),
         normalizedRstNumber: newNormalizedRst.slice(0, 60),
         vehicleNumber: vehicleDisplay.slice(0, 40),
         normalizedVehicleNumber: newNormalizedVehicle.slice(0, 40),
-        supplierId: input.supplierId,
+        supplierId: input.supplierId || '',
         supplierName: input.supplierName.trim().slice(0, 150),
-        transporterId: input.transporterId,
+        transporterId: input.transporterId || '',
         transporterName: input.transporterName.trim().slice(0, 150),
-        locationId: input.locationId,
+        locationId: input.locationId || '',
         locationName: input.locationName.trim().slice(0, 150),
-        materialId: input.materialId,
+        materialId: input.materialId || '',
         materialName: input.materialName.trim().slice(0, 150),
         grossWeight: weights.grossWeight,
         tareWeight: weights.tareWeight,
@@ -328,43 +405,69 @@ export async function updateVehicleEntry(
         grossWeightKg: weights.grossWeightKg,
         tareWeightKg: weights.tareWeightKg,
         netWeightKg: weights.netWeightKg,
-        entryDate: input.entryDate,
-        entryTime: input.entryTime,
+        grossWeightDate: safeGrossDate,
+        grossWeightTime: safeGrossTime,
+        tareWeightDate: safeTareDate,
+        tareWeightTime: safeTareTime,
+        entryDate: safeEntryDate,
+        entryTime: safeEntryTime,
         entryTimestamp,
         charge1: charges.charge1,
         charge2: charges.charge2,
         totalCharge: charges.totalCharge,
         updatedBy: actor.uid,
-        updatedByName: actor.name.trim().slice(0, 120),
+        updatedByName: actorName,
         updatedAt: serverTimestamp(),
       };
 
       if (allowOperatorChange) {
-        updatePayload.operatorId = input.operatorId;
+        updatePayload.operatorId = input.operatorId || '';
         updatePayload.operatorName = input.operatorName.trim().slice(0, 120);
       }
 
       tx.update(entryRef, updatePayload);
 
       if (rstChanged) {
-        tx.delete(oldRstRef);
+        if (oldRstSnap.exists()) {
+          tx.delete(oldRstRef);
+        }
         tx.set(newRstRef, {
           normalizedRstNumber: newNormalizedRst.slice(0, 60),
           rstNumber: rstDisplay.slice(0, 60),
           entryId: existingEntry.id,
           vehicleNumber: vehicleDisplay.slice(0, 40),
           status: existingEntry.status,
-          createdBy: existingEntry.createdBy,
+          createdBy: actor.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-      } else {
+      } else if (oldRstSnap.exists()) {
         tx.update(oldRstRef, {
           rstNumber: rstDisplay.slice(0, 60),
           vehicleNumber: vehicleDisplay.slice(0, 40),
           updatedAt: serverTimestamp(),
         });
+      } else {
+        tx.set(oldRstRef, {
+          normalizedRstNumber: oldNormalizedRst.slice(0, 60),
+          rstNumber: rstDisplay.slice(0, 60),
+          entryId: existingEntry.id,
+          vehicleNumber: vehicleDisplay.slice(0, 40),
+          status: existingEntry.status,
+          createdBy: actor.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       }
+
+      const oldGrossKg = existingEntry.grossWeightKg ?? 0;
+      const oldTareKg = existingEntry.tareWeightKg ?? 0;
+      const oldNetKg = existingEntry.netWeightKg ?? 0;
+      const oldChg = existingEntry.totalCharge ?? 0;
+      const newGrossKg = weights.grossWeightKg ?? 0;
+      const newTareKg = weights.tareWeightKg ?? 0;
+      const newNetKg = weights.netWeightKg ?? 0;
+      const newChg = charges.totalCharge ?? 0;
 
       if (existingEntry.status === 'active') {
         if (!vehicleChanged && oldVehSnap.exists()) {
@@ -373,30 +476,30 @@ export async function updateVehicleEntry(
             vehicleNumber: vehicleDisplay.slice(0, 40),
             totalGrossWeightKg: Math.max(
               0,
-              Math.round((prev.totalGrossWeightKg - existingEntry.grossWeightKg + weights.grossWeightKg) * 1000) / 1000
+              Math.round((prev.totalGrossWeightKg - oldGrossKg + newGrossKg) * 1000) / 1000
             ),
             totalTareWeightKg: Math.max(
               0,
-              Math.round((prev.totalTareWeightKg - existingEntry.tareWeightKg + weights.tareWeightKg) * 1000) / 1000
+              Math.round((prev.totalTareWeightKg - oldTareKg + newTareKg) * 1000) / 1000
             ),
             totalNetWeightKg: Math.max(
               0,
-              Math.round((prev.totalNetWeightKg - existingEntry.netWeightKg + weights.netWeightKg) * 1000) / 1000
+              Math.round((prev.totalNetWeightKg - oldNetKg + newNetKg) * 1000) / 1000
             ),
             totalCharges: Math.max(
               0,
-              Math.round((prev.totalCharges - existingEntry.totalCharge + charges.totalCharge) * 100) / 100
+              Math.round((prev.totalCharges - oldChg + newChg) * 100) / 100
             ),
-            lastTollPlazaId: input.tollPlazaId,
-            lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150),
-            lastSupplierId: input.supplierId,
-            lastSupplierName: input.supplierName.trim().slice(0, 150),
-            lastTransporterId: input.transporterId,
-            lastTransporterName: input.transporterName.trim().slice(0, 150),
-            lastLocationId: input.locationId,
-            lastLocationName: input.locationName.trim().slice(0, 150),
-            lastMaterialId: input.materialId,
-            lastMaterialName: input.materialName.trim().slice(0, 150),
+            lastTollPlazaId: input.tollPlazaId || prev.lastTollPlazaId || '',
+            lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150) || prev.lastTollPlazaName || '',
+            lastSupplierId: input.supplierId || prev.lastSupplierId || '',
+            lastSupplierName: input.supplierName.trim().slice(0, 150) || prev.lastSupplierName || '',
+            lastTransporterId: input.transporterId || prev.lastTransporterId || '',
+            lastTransporterName: input.transporterName.trim().slice(0, 150) || prev.lastTransporterName || '',
+            lastLocationId: input.locationId || prev.lastLocationId || '',
+            lastLocationName: input.locationName.trim().slice(0, 150) || prev.lastLocationName || '',
+            lastMaterialId: input.materialId || prev.lastMaterialId || '',
+            lastMaterialName: input.materialName.trim().slice(0, 150) || prev.lastMaterialName || '',
             lastWeightUnit: input.weightUnit,
             updatedAt: serverTimestamp(),
           });
@@ -405,10 +508,10 @@ export async function updateVehicleEntry(
             const prevOld = oldVehSnap.data() as VehicleSummary;
             tx.update(oldVehRef, {
               totalEntries: Math.max(0, prevOld.totalEntries - 1),
-              totalGrossWeightKg: Math.max(0, prevOld.totalGrossWeightKg - existingEntry.grossWeightKg),
-              totalTareWeightKg: Math.max(0, prevOld.totalTareWeightKg - existingEntry.tareWeightKg),
-              totalNetWeightKg: Math.max(0, prevOld.totalNetWeightKg - existingEntry.netWeightKg),
-              totalCharges: Math.max(0, prevOld.totalCharges - existingEntry.totalCharge),
+              totalGrossWeightKg: Math.max(0, prevOld.totalGrossWeightKg - oldGrossKg),
+              totalTareWeightKg: Math.max(0, prevOld.totalTareWeightKg - oldTareKg),
+              totalNetWeightKg: Math.max(0, prevOld.totalNetWeightKg - oldNetKg),
+              totalCharges: Math.max(0, prevOld.totalCharges - oldChg),
               updatedAt: serverTimestamp(),
             });
           }
@@ -418,30 +521,30 @@ export async function updateVehicleEntry(
             normalizedVehicleNumber: newNormalizedVehicle.slice(0, 40),
             totalEntries: (prevNew?.totalEntries ?? 0) + 1,
             firstEntryDate: prevNew?.firstEntryDate
-              ? prevNew.firstEntryDate < input.entryDate
+              ? prevNew.firstEntryDate < safeEntryDate
                 ? prevNew.firstEntryDate
-                : input.entryDate
-              : input.entryDate,
+                : safeEntryDate
+              : safeEntryDate,
             latestEntryDate: prevNew?.latestEntryDate
-              ? prevNew.latestEntryDate > input.entryDate
+              ? prevNew.latestEntryDate > safeEntryDate
                 ? prevNew.latestEntryDate
-                : input.entryDate
-              : input.entryDate,
+                : safeEntryDate
+              : safeEntryDate,
             latestEntryTimestamp: Math.max(prevNew?.latestEntryTimestamp ?? 0, entryTimestamp),
-            totalGrossWeightKg: (prevNew?.totalGrossWeightKg ?? 0) + weights.grossWeightKg,
-            totalTareWeightKg: (prevNew?.totalTareWeightKg ?? 0) + weights.tareWeightKg,
-            totalNetWeightKg: (prevNew?.totalNetWeightKg ?? 0) + weights.netWeightKg,
-            totalCharges: (prevNew?.totalCharges ?? 0) + charges.totalCharge,
-            lastTollPlazaId: input.tollPlazaId,
-            lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150),
-            lastSupplierId: input.supplierId,
-            lastSupplierName: input.supplierName.trim().slice(0, 150),
-            lastTransporterId: input.transporterId,
-            lastTransporterName: input.transporterName.trim().slice(0, 150),
-            lastLocationId: input.locationId,
-            lastLocationName: input.locationName.trim().slice(0, 150),
-            lastMaterialId: input.materialId,
-            lastMaterialName: input.materialName.trim().slice(0, 150),
+            totalGrossWeightKg: Math.round(((prevNew?.totalGrossWeightKg ?? 0) + newGrossKg) * 1000) / 1000,
+            totalTareWeightKg: Math.round(((prevNew?.totalTareWeightKg ?? 0) + newTareKg) * 1000) / 1000,
+            totalNetWeightKg: Math.round(((prevNew?.totalNetWeightKg ?? 0) + newNetKg) * 1000) / 1000,
+            totalCharges: Math.round(((prevNew?.totalCharges ?? 0) + newChg) * 100) / 100,
+            lastTollPlazaId: input.tollPlazaId || prevNew?.lastTollPlazaId || '',
+            lastTollPlazaName: input.tollPlazaName.trim().slice(0, 150) || prevNew?.lastTollPlazaName || '',
+            lastSupplierId: input.supplierId || prevNew?.lastSupplierId || '',
+            lastSupplierName: input.supplierName.trim().slice(0, 150) || prevNew?.lastSupplierName || '',
+            lastTransporterId: input.transporterId || prevNew?.lastTransporterId || '',
+            lastTransporterName: input.transporterName.trim().slice(0, 150) || prevNew?.lastTransporterName || '',
+            lastLocationId: input.locationId || prevNew?.lastLocationId || '',
+            lastLocationName: input.locationName.trim().slice(0, 150) || prevNew?.lastLocationName || '',
+            lastMaterialId: input.materialId || prevNew?.lastMaterialId || '',
+            lastMaterialName: input.materialName.trim().slice(0, 150) || prevNew?.lastMaterialName || '',
             lastWeightUnit: input.weightUnit,
             updatedAt: serverTimestamp(),
           });
@@ -451,11 +554,11 @@ export async function updateVehicleEntry(
       tx.set(doc(db, 'activityLogs', logId), {
         id: logId,
         userId: actor.uid,
-        userName: actor.name.slice(0, 120),
+        userName: actorName,
         action: 'VEHICLE_ENTRY_EDITED',
         entityType: 'vehicleEntries',
         recordId: existingEntry.id,
-        details: `Edited entry ${existingEntry.id} (${vehicleDisplay}, RST: ${rstDisplay})`,
+        details: `Edited entry ${existingEntry.id} (${vehicleDisplay}, RST: ${rstDisplay})`.slice(0, 1000),
         changedFields: changedFields.length > 0 ? changedFields : ['metadata'],
         timestamp: serverTimestamp(),
       });
@@ -500,10 +603,10 @@ export async function archiveVehicleEntry(entry: VehicleEntry, actor: ActorInfo)
         const prev = vehSnap.data() as VehicleSummary;
         tx.update(vehRef, {
           totalEntries: Math.max(0, prev.totalEntries + sign),
-          totalGrossWeightKg: Math.max(0, prev.totalGrossWeightKg + sign * entry.grossWeightKg),
-          totalTareWeightKg: Math.max(0, prev.totalTareWeightKg + sign * entry.tareWeightKg),
-          totalNetWeightKg: Math.max(0, prev.totalNetWeightKg + sign * entry.netWeightKg),
-          totalCharges: Math.max(0, prev.totalCharges + sign * entry.totalCharge),
+          totalGrossWeightKg: Math.max(0, prev.totalGrossWeightKg + sign * (entry.grossWeightKg ?? 0)),
+          totalTareWeightKg: Math.max(0, prev.totalTareWeightKg + sign * (entry.tareWeightKg ?? 0)),
+          totalNetWeightKg: Math.max(0, prev.totalNetWeightKg + sign * (entry.netWeightKg ?? 0)),
+          totalCharges: Math.max(0, prev.totalCharges + sign * (entry.totalCharge ?? 0)),
           updatedAt: serverTimestamp(),
         });
       }
@@ -547,10 +650,10 @@ export async function deleteVehicleEntryPermanently(
         const prev = vehSnap.data() as VehicleSummary;
         tx.update(vehRef, {
           totalEntries: Math.max(0, prev.totalEntries - 1),
-          totalGrossWeightKg: Math.max(0, prev.totalGrossWeightKg - entry.grossWeightKg),
-          totalTareWeightKg: Math.max(0, prev.totalTareWeightKg - entry.tareWeightKg),
-          totalNetWeightKg: Math.max(0, prev.totalNetWeightKg - entry.netWeightKg),
-          totalCharges: Math.max(0, prev.totalCharges - entry.totalCharge),
+          totalGrossWeightKg: Math.max(0, prev.totalGrossWeightKg - (entry.grossWeightKg ?? 0)),
+          totalTareWeightKg: Math.max(0, prev.totalTareWeightKg - (entry.tareWeightKg ?? 0)),
+          totalNetWeightKg: Math.max(0, prev.totalNetWeightKg - (entry.netWeightKg ?? 0)),
+          totalCharges: Math.max(0, prev.totalCharges - (entry.totalCharge ?? 0)),
           updatedAt: serverTimestamp(),
         });
       }

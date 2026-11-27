@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  Eye,
   FileText,
   History,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   Sparkles,
@@ -24,8 +26,8 @@ import {
 import { createMasterItem } from '@/src/services/masterDataService';
 import type { MasterCategory, VehicleEntry, VehicleSummary, WeightUnit } from '@/src/types';
 import {
-  calculateCharges,
-  calculateWeights,
+  calculateOptionalCharges,
+  calculateOptionalWeights,
   formatDateDDMMYYYY,
   formatINR,
   formatWeight,
@@ -61,15 +63,20 @@ export const AddEntryPage: React.FC = () => {
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(defaultUnit);
   const [grossWeightStr, setGrossWeightStr] = useState('');
   const [tareWeightStr, setTareWeightStr] = useState('');
+  const [grossWeightDate, setGrossWeightDate] = useState('');
+  const [grossWeightTime, setGrossWeightTime] = useState('');
+  const [tareWeightDate, setTareWeightDate] = useState('');
+  const [tareWeightTime, setTareWeightTime] = useState('');
 
   const [entryDate, setEntryDate] = useState(defaultDateTime.entryDate);
   const [entryTime, setEntryTime] = useState(defaultDateTime.entryTime);
 
-  const [charge1Str, setCharge1Str] = useState('0');
-  const [charge2Str, setCharge2Str] = useState('0');
+  const [charge1Str, setCharge1Str] = useState('');
+  const [charge2Str, setCharge2Str] = useState('');
 
   const [operatorId, setOperatorId] = useState(profile?.uid || '');
   const [operatorName, setOperatorName] = useState(profile?.fullName || '');
+  const [includeOperatorOnSlip, setIncludeOperatorOnSlip] = useState(true);
 
   // Track which fields the user manually modified so vehicle suggestions never overwrite them
   const touchedFieldsRef = useRef<Set<string>>(new Set());
@@ -82,7 +89,11 @@ export const AddEntryPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [savedEntry, setSavedEntry] = useState<VehicleEntry | null>(null);
-  const [dotMatrixOpen, setDotMatrixOpen] = useState(false);
+  const [dmModal, setDmModal] = useState<{
+    open: boolean;
+    isReprint: boolean;
+    forcePreview: boolean;
+  }>({ open: false, isReprint: false, forcePreview: false });
 
   const canAddMaster = isAdmin || settings.allowOperatorMasterAdd;
 
@@ -91,6 +102,7 @@ export const AddEntryPage: React.FC = () => {
     if (!isEditMode && profile) {
       setOperatorId(profile.uid);
       setOperatorName(profile.fullName);
+      setIncludeOperatorOnSlip(true);
     }
   }, [isEditMode, profile]);
 
@@ -118,14 +130,27 @@ export const AddEntryPage: React.FC = () => {
       setMaterialId(e.materialId);
       setMaterialName(e.materialName);
       setWeightUnit(e.weightUnit);
-      setGrossWeightStr(String(e.grossWeight));
-      setTareWeightStr(String(e.tareWeight));
+      setGrossWeightStr(
+        e.grossWeight !== null && e.grossWeight !== undefined ? String(e.grossWeight) : ''
+      );
+      setTareWeightStr(
+        e.tareWeight !== null && e.tareWeight !== undefined ? String(e.tareWeight) : ''
+      );
+      setGrossWeightDate(e.grossWeightDate || '');
+      setGrossWeightTime(e.grossWeightTime || '');
+      setTareWeightDate(e.tareWeightDate || '');
+      setTareWeightTime(e.tareWeightTime || '');
       setEntryDate(e.entryDate);
       setEntryTime(e.entryTime);
-      setCharge1Str(String(e.charge1));
-      setCharge2Str(String(e.charge2));
-      setOperatorId(e.operatorId);
-      setOperatorName(e.operatorName);
+      setCharge1Str(
+        e.charge1 !== null && e.charge1 !== undefined ? String(e.charge1) : ''
+      );
+      setCharge2Str(
+        e.charge2 !== null && e.charge2 !== undefined ? String(e.charge2) : ''
+      );
+      setOperatorId(e.operatorId || '');
+      setOperatorName(e.operatorName || '');
+      setIncludeOperatorOnSlip(Boolean(e.operatorName));
       setLoadingEdit(false);
     };
 
@@ -148,20 +173,25 @@ export const AddEntryPage: React.FC = () => {
     }
   }, [isEditMode, editId, canEditEntries, entries, navigate]);
 
-  const grossNum = parseFloat(grossWeightStr) || 0;
-  const tareNum = parseFloat(tareWeightStr) || 0;
-  const tareExceedsGross = grossWeightStr !== '' && tareWeightStr !== '' && tareNum > grossNum;
+  const parsedGross = grossWeightStr.trim() === '' ? null : Number(grossWeightStr);
+  const parsedTare = tareWeightStr.trim() === '' ? null : Number(tareWeightStr);
+  const tareExceedsGross =
+    parsedGross !== null &&
+    parsedTare !== null &&
+    Number.isFinite(parsedGross) &&
+    Number.isFinite(parsedTare) &&
+    parsedTare > parsedGross;
 
   const weightCalc = useMemo(
-    () => calculateWeights(grossNum, tareNum, weightUnit),
-    [grossNum, tareNum, weightUnit]
+    () => calculateOptionalWeights(parsedGross, parsedTare, weightUnit),
+    [parsedGross, parsedTare, weightUnit]
   );
 
-  const charge1Num = parseFloat(charge1Str) || 0;
-  const charge2Num = parseFloat(charge2Str) || 0;
+  const parsedCharge1 = charge1Str.trim() === '' ? null : Number(charge1Str);
+  const parsedCharge2 = charge2Str.trim() === '' ? null : Number(charge2Str);
   const chargeCalc = useMemo(
-    () => calculateCharges(charge1Num, charge2Num),
-    [charge1Num, charge2Num]
+    () => calculateOptionalCharges(parsedCharge1, parsedCharge2),
+    [parsedCharge1, parsedCharge2]
   );
 
   // Check RST uniqueness on blur
@@ -254,12 +284,17 @@ export const AddEntryPage: React.FC = () => {
     setWeightUnit(defaultUnit);
     setGrossWeightStr('');
     setTareWeightStr('');
+    setGrossWeightDate('');
+    setGrossWeightTime('');
+    setTareWeightDate('');
+    setTareWeightTime('');
     setEntryDate(now.entryDate);
     setEntryTime(now.entryTime);
-    setCharge1Str('0');
-    setCharge2Str('0');
+    setCharge1Str('');
+    setCharge2Str('');
     setOperatorId(profile?.uid || '');
     setOperatorName(profile?.fullName || '');
+    setIncludeOperatorOnSlip(true);
     setVehicleSuggestion(null);
     setRstStatus('idle');
     setError('');
@@ -267,22 +302,25 @@ export const AddEntryPage: React.FC = () => {
   };
 
   const validateForm = (): string | null => {
-    if (!tollPlazaId || !tollPlazaName) return 'Please select a Toll Plaza Name.';
     if (!normalizeRstNumber(rstNumber)) return 'Please enter a valid alphanumeric RST Number.';
     if (vehicleNumber.trim().replace(/\s+/g, '').length < 3) {
-      return 'Please enter a valid Vehicle Number.';
+      return 'Please enter a valid Vehicle Number (minimum 3 characters).';
     }
-    if (!supplierId || !supplierName) return 'Please select a Supplier.';
-    if (!transporterId || !transporterName) return 'Please select a Transporter.';
-    if (!locationId || !locationName) return 'Please select a Location.';
-    if (!materialId || !materialName) return 'Please select a Material.';
-    if (grossWeightStr === '' || grossNum <= 0) return 'Gross Weight must be greater than 0.';
-    if (tareWeightStr === '' || tareNum < 0) return 'Tare Weight cannot be negative.';
-    if (tareNum > grossNum) return 'Tare Weight cannot exceed Gross Weight.';
-    if (charge1Num < 0 || charge2Num < 0) return 'Transport charges cannot be negative.';
-    if (!entryDate) return 'Entry Date is required.';
-    if (!entryTime) return 'Entry Time is required.';
-    if (!operatorId || !operatorName) return 'Operator Name is required.';
+    if (parsedGross !== null && (!Number.isFinite(parsedGross) || parsedGross < 0)) {
+      return 'Gross Weight must be a non-negative number.';
+    }
+    if (parsedTare !== null && (!Number.isFinite(parsedTare) || parsedTare < 0)) {
+      return 'Tare Weight cannot be negative.';
+    }
+    if (tareExceedsGross) {
+      return 'Tare Weight cannot exceed Gross Weight.';
+    }
+    if (
+      (parsedCharge1 !== null && (!Number.isFinite(parsedCharge1) || parsedCharge1 < 0)) ||
+      (parsedCharge2 !== null && (!Number.isFinite(parsedCharge2) || parsedCharge2 < 0))
+    ) {
+      return 'Transport charges cannot be negative.';
+    }
     return null;
   };
 
@@ -298,6 +336,7 @@ export const AddEntryPage: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const fallbackNow = getNowInKolkata();
       const payload = {
         tollPlazaId,
         tollPlazaName,
@@ -311,15 +350,19 @@ export const AddEntryPage: React.FC = () => {
         locationName,
         materialId,
         materialName,
-        grossWeight: grossNum,
-        tareWeight: tareNum,
+        grossWeight: parsedGross,
+        tareWeight: parsedTare,
+        grossWeightDate: grossWeightDate || null,
+        grossWeightTime: grossWeightTime || null,
+        tareWeightDate: tareWeightDate || null,
+        tareWeightTime: tareWeightTime || null,
         weightUnit,
-        entryDate,
-        entryTime,
-        charge1: charge1Num,
-        charge2: charge2Num,
-        operatorId: isAdmin ? operatorId : profile.uid,
-        operatorName: isAdmin ? operatorName : profile.fullName,
+        entryDate: entryDate || fallbackNow.entryDate,
+        entryTime: entryTime || fallbackNow.entryTime,
+        charge1: parsedCharge1,
+        charge2: parsedCharge2,
+        operatorId: isAdmin ? operatorId : includeOperatorOnSlip ? profile.uid : '',
+        operatorName: isAdmin ? operatorName : includeOperatorOnSlip ? profile.fullName : '',
       };
 
       if (isEditMode && existingEntry) {
@@ -378,11 +421,19 @@ export const AddEntryPage: React.FC = () => {
           <div className="flex flex-wrap gap-2.5 pl-8">
             <button
               type="button"
-              onClick={() => setDotMatrixOpen(true)}
+              onClick={() => setDmModal({ open: true, isReprint: false, forcePreview: false })}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800"
             >
               <Printer className="w-3.5 h-3.5" />
               Print Dot Matrix
+            </button>
+            <button
+              type="button"
+              onClick={() => setDmModal({ open: true, isReprint: false, forcePreview: true })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-100"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Print Preview
             </button>
             <Link
               to={`/receipt/${savedEntry.id}`}
@@ -391,6 +442,14 @@ export const AddEntryPage: React.FC = () => {
               <FileText className="w-3.5 h-3.5" />
               Print A4
             </Link>
+            <button
+              type="button"
+              onClick={() => setDmModal({ open: true, isReprint: true, forcePreview: false })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Print Again
+            </button>
             <Link
               to={`/?search=${encodeURIComponent(savedEntry.normalizedVehicleNumber)}`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-emerald-300 text-emerald-900 text-xs font-medium rounded-lg hover:bg-emerald-100/60"
@@ -409,10 +468,12 @@ export const AddEntryPage: React.FC = () => {
       )}
 
       <DotMatrixPrint
-        open={dotMatrixOpen}
+        open={dmModal.open}
         entry={savedEntry}
         printConfig={printConfig}
-        onClose={() => setDotMatrixOpen(false)}
+        isReprint={dmModal.isReprint}
+        forcePreview={dmModal.forcePreview}
+        onClose={() => setDmModal((prev) => ({ ...prev, open: false }))}
       />
 
       {error && (
@@ -435,7 +496,7 @@ export const AddEntryPage: React.FC = () => {
               Section A. Transport Information
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select master parties and enter unique RST and vehicle registration numbers.
+              Only RST Number and Vehicle Number are compulsory. Party and route fields are optional.
             </p>
           </div>
 
@@ -501,7 +562,14 @@ export const AddEntryPage: React.FC = () => {
                     Previous history found for {vehicleSuggestion.vehicleNumber} ({vehicleSuggestion.totalEntries} entries)
                   </div>
                   <div className="text-blue-800 mt-0.5">
-                    Last used: {vehicleSuggestion.lastSupplierName} · {vehicleSuggestion.lastTransporterName} · {vehicleSuggestion.lastMaterialName}
+                    Last used:{' '}
+                    {[
+                      vehicleSuggestion.lastSupplierName,
+                      vehicleSuggestion.lastTransporterName,
+                      vehicleSuggestion.lastMaterialName,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'Previous entry metadata'}
                   </div>
                 </div>
               </div>
@@ -517,8 +585,7 @@ export const AddEntryPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SearchableSelect
-              label="Toll Plaza Name"
-              required
+              label="Toll Plaza Name (Optional)"
               items={masterData.tollPlazas}
               valueId={tollPlazaId}
               allowAdd={canAddMaster}
@@ -528,12 +595,11 @@ export const AddEntryPage: React.FC = () => {
                 setTollPlazaId(item?.id || '');
                 setTollPlazaName(item?.name || '');
               }}
-              placeholder="Select toll plaza..."
+              placeholder="Optional — Select toll plaza..."
             />
 
             <SearchableSelect
-              label="Supplier"
-              required
+              label="Supplier (Optional)"
               items={masterData.suppliers}
               valueId={supplierId}
               allowAdd={canAddMaster}
@@ -543,12 +609,11 @@ export const AddEntryPage: React.FC = () => {
                 setSupplierId(item?.id || '');
                 setSupplierName(item?.name || '');
               }}
-              placeholder="Select supplier..."
+              placeholder="Optional — Select supplier..."
             />
 
             <SearchableSelect
-              label="Transporter"
-              required
+              label="Transporter (Optional)"
               items={masterData.transporters}
               valueId={transporterId}
               allowAdd={canAddMaster}
@@ -558,12 +623,11 @@ export const AddEntryPage: React.FC = () => {
                 setTransporterId(item?.id || '');
                 setTransporterName(item?.name || '');
               }}
-              placeholder="Select transporter..."
+              placeholder="Optional — Select transporter..."
             />
 
             <SearchableSelect
-              label="Location"
-              required
+              label="Location (Optional)"
               items={masterData.locations}
               valueId={locationId}
               allowAdd={canAddMaster}
@@ -573,12 +637,11 @@ export const AddEntryPage: React.FC = () => {
                 setLocationId(item?.id || '');
                 setLocationName(item?.name || '');
               }}
-              placeholder="Select location..."
+              placeholder="Optional — Select location..."
             />
 
             <SearchableSelect
-              label="Material"
-              required
+              label="Material Name (Optional)"
               items={masterData.materials}
               valueId={materialId}
               allowAdd={canAddMaster}
@@ -588,7 +651,7 @@ export const AddEntryPage: React.FC = () => {
                 setMaterialId(item?.id || '');
                 setMaterialName(item?.name || '');
               }}
-              placeholder="Select material..."
+              placeholder="Optional — Select material..."
             />
           </div>
         </section>
@@ -598,10 +661,10 @@ export const AddEntryPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900">
-                Section B. Weight Information
+                Section B. Weight Information (Optional)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Net Weight = Gross Weight - Tare Weight (1 Ton = 1000 KG).
+                Net Weight = Gross Weight - Tare Weight when both weights are entered (1 Ton = 1000 KG). Leave blank to omit from slip.
               </p>
             </div>
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
@@ -628,32 +691,30 @@ export const AddEntryPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Gross Weight ({weightUnit}) <span className="text-red-600">*</span>
+                Gross Weight ({weightUnit})
               </label>
               <input
                 type="number"
                 step="any"
                 min="0"
-                required
                 value={grossWeightStr}
                 onChange={(e) => setGrossWeightStr(e.target.value)}
-                placeholder={weightUnit === 'Ton' ? 'e.g. 35' : 'e.g. 35000'}
+                placeholder={weightUnit === 'Ton' ? 'Optional (e.g. 35)' : 'Optional (e.g. 78040)'}
                 className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Tare Weight ({weightUnit}) <span className="text-red-600">*</span>
+                Tare Weight ({weightUnit})
               </label>
               <input
                 type="number"
                 step="any"
                 min="0"
-                required
                 value={tareWeightStr}
                 onChange={(e) => setTareWeightStr(e.target.value)}
-                placeholder={weightUnit === 'Ton' ? 'e.g. 15' : 'e.g. 15000'}
+                placeholder={weightUnit === 'Ton' ? 'Optional (e.g. 15)' : 'Optional (e.g. 17660)'}
                 className={`w-full px-3 py-2.5 text-sm font-mono-tabular border rounded-lg focus:outline-none ${
                   tareExceedsGross ? 'border-red-400' : 'border-slate-300 focus:border-blue-800'
                 }`}
@@ -671,8 +732,57 @@ export const AddEntryPage: React.FC = () => {
                 {formatWeight(weightCalc.netWeight, weightUnit)}
               </div>
               <p className="mt-1 text-xs text-slate-500 font-mono-tabular">
-                Internal KG: {weightCalc.netWeightKg.toLocaleString('en-IN')} KG
+                {weightCalc.netWeightKg !== null
+                  ? `Internal KG: ${weightCalc.netWeightKg.toLocaleString('en-IN')} KG`
+                  : 'Calculated when Gross & Tare are entered'}
               </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Gross Weight Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={grossWeightDate}
+                onChange={(e) => setGrossWeightDate(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Gross Weight Time (Optional)
+              </label>
+              <input
+                type="time"
+                value={grossWeightTime}
+                onChange={(e) => setGrossWeightTime(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tare Weight Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={tareWeightDate}
+                onChange={(e) => setTareWeightDate(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tare Weight Time (Optional)
+              </label>
+              <input
+                type="time"
+                value={tareWeightTime}
+                onChange={(e) => setTareWeightTime(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
+              />
             </div>
           </div>
         </section>
@@ -682,20 +792,19 @@ export const AddEntryPage: React.FC = () => {
           <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
             <div className="border-b border-slate-100 pb-3">
               <h2 className="font-display text-base font-semibold text-slate-900">
-                Section C. Date & Time (IST)
+                Section C. Entry Date &amp; Time (IST)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Asia/Kolkata business time · Display: {formatDateDDMMYYYY(entryDate)}
+                Asia/Kolkata record log time · Display: {formatDateDDMMYYYY(entryDate)}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Entry Date <span className="text-red-600">*</span>
+                  Entry Date
                 </label>
                 <input
                   type="date"
-                  required
                   value={entryDate}
                   onChange={(e) => setEntryDate(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
@@ -703,11 +812,10 @@ export const AddEntryPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Entry Time <span className="text-red-600">*</span>
+                  Entry Time
                 </label>
                 <input
                   type="time"
-                  required
                   value={entryTime}
                   onChange={(e) => setEntryTime(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
@@ -719,10 +827,10 @@ export const AddEntryPage: React.FC = () => {
           <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
             <div className="border-b border-slate-100 pb-3">
               <h2 className="font-display text-base font-semibold text-slate-900">
-                Section D. Transport Charges (INR)
+                Section D. Transport Charges (INR · Optional)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Total Charge = Charge 1 + Charge 2
+                Leave empty if no charges apply (blank charges are hidden from slips).
               </p>
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -734,6 +842,7 @@ export const AddEntryPage: React.FC = () => {
                   type="number"
                   step="0.01"
                   min="0"
+                  placeholder="Optional"
                   value={charge1Str}
                   onChange={(e) => setCharge1Str(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
@@ -747,6 +856,7 @@ export const AddEntryPage: React.FC = () => {
                   type="number"
                   step="0.01"
                   min="0"
+                  placeholder="Optional"
                   value={charge2Str}
                   onChange={(e) => setCharge2Str(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
@@ -768,38 +878,46 @@ export const AddEntryPage: React.FC = () => {
         <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h2 className="font-display text-base font-semibold text-slate-900">
-              Section E. Operator Information
+              Section E. Operator Information (Optional)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {isAdmin
-                ? 'Administrators may record entries on behalf of any active operator.'
-                : 'Automatically locked to your authenticated operator account.'}
+                ? 'Optionally assign an operator name for the signature line or leave blank for handwritten signing.'
+                : 'Optionally include your name on the operator signature line or uncheck to leave blank.'}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {isAdmin ? (
               <SearchableSelect
-                label="Operator Name"
-                required
+                label="Operator Name (Optional)"
                 items={masterData.operators}
                 valueId={operatorId}
                 onChange={(item) => {
                   setOperatorId(item?.id || '');
                   setOperatorName(item?.name || '');
                 }}
-                placeholder="Select operator..."
+                placeholder="Optional — Select operator..."
               />
             ) : (
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Operator Name
+                  Operator Name (Optional)
                 </label>
                 <input
                   type="text"
                   readOnly
-                  value={operatorName}
+                  value={includeOperatorOnSlip ? operatorName : '(Left Blank)'}
                   className="w-full px-3 py-2.5 text-sm bg-slate-100 text-slate-700 border border-slate-200 rounded-lg cursor-not-allowed"
                 />
+                <label className="mt-2 inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeOperatorOnSlip}
+                    onChange={(e) => setIncludeOperatorOnSlip(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Print operator name beside signature line
+                </label>
               </div>
             )}
 

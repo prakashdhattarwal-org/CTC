@@ -1,5 +1,8 @@
-import type { PrintConfig, VehicleEntry } from '@/src/types';
-import { BUSINESS_TIMEZONE, formatDateDDMMYYYY } from '@/src/utils/formatters';
+import type { PrintConfig, SeparatorStyle, TextAlignment, VehicleEntry } from '@/src/types';
+import {
+  BUSINESS_TIMEZONE,
+  formatDateSlashDDMMYYYY,
+} from '@/src/utils/formatters';
 
 export interface DotMatrixSlipOptions {
   config: PrintConfig;
@@ -9,10 +12,41 @@ export interface DotMatrixSlipOptions {
   printedAtText?: string;
 }
 
+const DIGIT_WORDS: Record<string, string> = {
+  '0': 'ZERO',
+  '1': 'ONE',
+  '2': 'TWO',
+  '3': 'THREE',
+  '4': 'FOUR',
+  '5': 'FIVE',
+  '6': 'SIX',
+  '7': 'SEVEN',
+  '8': 'EIGHT',
+  '9': 'NINE',
+  '.': 'POINT',
+};
+
+/**
+ * Converts a weight number into digit-by-digit uppercase words matching physical
+ * weighbridge dot-matrix slips (e.g. 60380 KG -> "SIX ZERO THREE EIGHT ZERO kg").
+ */
+export function weightToDigitWords(value: number, unit: 'KG' | 'Ton'): string {
+  if (!Number.isFinite(value) || value < 0) return '';
+  const rounded = Math.round(value * 1000) / 1000;
+  const rawStr = String(rounded);
+  const words: string[] = [];
+  for (const ch of rawStr) {
+    if (DIGIT_WORDS[ch]) {
+      words.push(DIGIT_WORDS[ch]);
+    }
+  }
+  const unitLabel = unit === 'KG' ? 'kg' : 'Ton';
+  return words.length > 0 ? `${words.join(' ')} ${unitLabel}` : '';
+}
+
 /**
  * Formats INR amounts using pure ASCII "Rs." so 8-bit and legacy dot matrix
- * printers (Epson LX/LQ, Generic/Text-Only drivers) never print garbled glyphs
- * or break fixed-width column alignment.
+ * printers (Epson LX/LQ, Generic/Text-Only drivers) never print garbled glyphs.
  */
 export function formatDotMatrixCurrency(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -23,13 +57,14 @@ export function formatDotMatrixCurrency(amount: number): string {
   return `Rs. ${formatted}`;
 }
 
-export function formatDotMatrixWeight(value: number, unit: 'KG' | 'Ton'): string {
-  const safe = Number.isFinite(value) ? value : 0;
-  const formatted = new Intl.NumberFormat('en-IN', {
-    minimumFractionDigits: unit === 'Ton' ? 2 : 0,
-    maximumFractionDigits: 3,
-  }).format(safe);
-  return `${formatted} ${unit}`;
+export function formatDotMatrixWeightValue(value: number, unit: 'KG' | 'Ton'): string {
+  const safe = Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
+  const formatted =
+    unit === 'Ton'
+      ? safe.toFixed(safe % 1 === 0 ? 2 : Math.min(3, (String(safe).split('.')[1] || '').length))
+      : String(safe);
+  const unitLabel = unit === 'KG' ? 'kg' : 'Ton';
+  return `${formatted} ${unitLabel}`;
 }
 
 export function getCurrentKolkataPrintDateTime(): string {
@@ -50,7 +85,7 @@ export function getCurrentKolkataPrintDateTime(): string {
     map[p.type] = p.value;
   }
   const hour = map.hour === '24' ? '00' : map.hour;
-  return `${map.day}-${map.month}-${map.year} ${hour}:${map.minute}:${map.second} IST`;
+  return `${map.day}/${map.month}/${map.year} ${hour}:${map.minute}:${map.second} IST`;
 }
 
 function padRight(text: string, width: number): string {
@@ -58,25 +93,27 @@ function padRight(text: string, width: number): string {
   return text + ' '.repeat(width - text.length);
 }
 
-function padLeft(text: string, width: number): string {
-  if (text.length >= width) return text.slice(0, width);
-  return ' '.repeat(width - text.length) + text;
+function alignText(text: string, width: number, alignment: TextAlignment): string {
+  const clean = text.trim();
+  if (!clean) return '';
+  if (clean.length >= width) return clean.slice(0, width);
+  if (alignment === 'left') return clean;
+  if (alignment === 'right') return ' '.repeat(width - clean.length) + clean;
+  const left = Math.floor((width - clean.length) / 2);
+  return ' '.repeat(left) + clean;
 }
 
-function centerText(text: string, width: number): string {
-  if (text.length >= width) return text.slice(0, width);
-  const totalPad = width - text.length;
-  const left = Math.floor(totalPad / 2);
-  const right = totalPad - left;
-  return ' '.repeat(left) + text + ' '.repeat(right);
+function makeSeparator(width: number, style: SeparatorStyle): string {
+  const ch = style === 'dotted' ? '.' : style === 'equals' ? '=' : '-';
+  return ch.repeat(width);
 }
 
 /**
- * Word-wraps a potentially long value into lines of max `maxValWidth` without
- * losing characters, aligning continuation lines cleanly under the value column.
+ * Word-wraps a string into lines of max `maxValWidth` without losing data.
  */
 function wrapTextToWidth(value: string, maxValWidth: number): string[] {
-  const clean = (value || '-').replace(/\s+/g, ' ').trim() || '-';
+  const clean = (value || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
   if (clean.length <= maxValWidth) return [clean];
 
   const words = clean.split(' ');
@@ -104,68 +141,70 @@ function wrapTextToWidth(value: string, maxValWidth: number): string[] {
     }
   }
   if (current) lines.push(current);
-  return lines.length > 0 ? lines : ['-'];
+  return lines;
 }
 
-function formatLabeledLines(
-  label: string,
-  value: string,
-  totalWidth: number,
-  labelWidth: number,
-  borderedSides: boolean
+function formatTwoColPairs(
+  leftItems: { label: string; value: string }[],
+  rightItems: { label: string; value: string }[],
+  totalWidth: number
 ): string[] {
-  const prefix = `${padRight(label, labelWidth)}: `;
-  const sideOverhead = borderedSides ? 4 : 0; // "| " + " |"
-  const innerWidth = totalWidth - sideOverhead;
-  const valWidth = Math.max(16, innerWidth - prefix.length);
-  const wrapped = wrapTextToWidth(value, valWidth);
-  const indent = ' '.repeat(prefix.length);
+  const gapBetweenCols = totalWidth >= 132 ? 6 : 3;
+  const leftColWidth = Math.floor((totalWidth - gapBetweenCols) / 2);
+  const rightColWidth = totalWidth - gapBetweenCols - leftColWidth;
+  const leftLabelW = 12; // "TRANSPORTER "
+  const rightLabelW = 14; // "MATERIAL NAME "
 
-  return wrapped.map((chunk, idx) => {
-    const content = padRight(`${idx === 0 ? prefix : indent}${chunk}`, innerWidth);
-    return borderedSides ? `| ${content} |` : content;
-  });
-}
+  const rows = Math.max(leftItems.length, rightItems.length);
+  const output: string[] = [];
 
-function formatTwoColRow(
-  leftLabel: string,
-  leftVal: string,
-  rightLabel: string,
-  rightVal: string,
-  totalWidth: number,
-  borderedSides: boolean
-): string[] {
-  const sideOverhead = borderedSides ? 4 : 0;
-  const innerWidth = totalWidth - sideOverhead;
-  const half = Math.floor((innerWidth - 3) / 2); // " | " separator in center
-  const rightHalf = innerWidth - 3 - half;
-
-  const leftPrefix = `${padRight(leftLabel, 11)}: `;
-  const rightPrefix = `${padRight(rightLabel, 11)}: `;
-  const leftWrapped = wrapTextToWidth(leftVal, Math.max(10, half - leftPrefix.length));
-  const rightWrapped = wrapTextToWidth(rightVal, Math.max(10, rightHalf - rightPrefix.length));
-  const rows = Math.max(leftWrapped.length, rightWrapped.length);
-  const sep = borderedSides ? ' | ' : '   ';
-
-  const result: string[] = [];
   for (let i = 0; i < rows; i++) {
-    const lText =
-      i < leftWrapped.length
-        ? `${i === 0 ? leftPrefix : ' '.repeat(leftPrefix.length)}${leftWrapped[i]}`
-        : '';
-    const rText =
-      i < rightWrapped.length
-        ? `${i === 0 ? rightPrefix : ' '.repeat(rightPrefix.length)}${rightWrapped[i]}`
-        : '';
-    const line = `${padRight(lText, half)}${sep}${padRight(rText, rightHalf)}`;
-    result.push(borderedSides ? `| ${line} |` : line);
+    const lItem = leftItems[i];
+    const rItem = rightItems[i];
+
+    const lPrefix = lItem ? `${padRight(lItem.label, leftLabelW)}: ` : '';
+    const rPrefix = rItem ? `${padRight(rItem.label, rightLabelW)}: ` : '';
+
+    const lWrapped = lItem
+      ? wrapTextToWidth(lItem.value, Math.max(8, leftColWidth - lPrefix.length))
+      : [];
+    const rWrapped = rItem
+      ? wrapTextToWidth(rItem.value, Math.max(8, rightColWidth - rPrefix.length))
+      : [];
+
+    const subRows = Math.max(lWrapped.length || (lItem ? 1 : 0), rWrapped.length || (rItem ? 1 : 0));
+    for (let s = 0; s < subRows; s++) {
+      const lChunk =
+        s < lWrapped.length
+          ? `${s === 0 ? lPrefix : ' '.repeat(lPrefix.length)}${lWrapped[s]}`
+          : '';
+      const rChunk =
+        s < rWrapped.length
+          ? `${s === 0 ? rPrefix : ' '.repeat(rPrefix.length)}${rWrapped[s]}`
+          : '';
+      if (rChunk) {
+        output.push(`${padRight(lChunk, leftColWidth)}${' '.repeat(gapBetweenCols)}${rChunk}`);
+      } else {
+        output.push(lChunk);
+      }
+    }
   }
-  return result;
+
+  return output;
+}
+
+function buildWeightDateTimeSuffix(dateStr?: string | null, timeStr?: string | null): string {
+  const parts: string[] = [];
+  const dFormatted = dateStr ? formatDateSlashDDMMYYYY(dateStr) : '';
+  if (dFormatted) parts.push(`Date:${dFormatted}`);
+  if (timeStr && timeStr.trim()) parts.push(`Time:${timeStr.trim()}`);
+  return parts.join(' ');
 }
 
 /**
- * Builds a complete, fixed-width monochrome Dot Matrix Transport Entry Slip.
- * Supports 80-column and 132-column widths as well as pre-printed stationery mode.
+ * Builds a fixed-width monochrome Dot Matrix Transport Entry Slip closely matching
+ * tractor-feed continuous weighbridge stationery (no side vertical box walls, dashed
+ * horizontal separators, optional-field omission, separate Gross/Tare timestamps).
  */
 export function buildDotMatrixSlipText(
   entry: VehicleEntry,
@@ -174,233 +213,183 @@ export function buildDotMatrixSlipText(
   const { config, isReprint = false, copyNumber = 1, totalCopies = 1 } = options;
   const width = config.charactersPerLine === 132 ? 132 : 80;
   const prePrinted = Boolean(config.prePrintedForm);
-  const printedAt = options.printedAtText || getCurrentKolkataPrintDateTime();
-
-  const doubleRule = prePrinted ? '' : '='.repeat(width);
-  const singleRule = prePrinted ? '' : `+${'-'.repeat(width - 2)}+`;
-  const dashRule = prePrinted ? '' : '-'.repeat(width);
-  const bordered = !prePrinted;
-  const labelWidth = width >= 132 ? 15 : 12;
-
-  const copyTag =
-    totalCopies > 1
-      ? `[COPY ${copyNumber}/${totalCopies}${isReprint ? ' - REPRINT' : ''}]`
-      : isReprint
-        ? '[REPRINT]'
-        : '[ORIGINAL]';
+  const sepLine = prePrinted ? '' : makeSeparator(width, config.separatorStyle || 'dashed');
 
   const lines: string[] = [];
 
+  // A. Company Header
   if (!prePrinted) {
-    lines.push(doubleRule);
-    lines.push(centerText('CTC - TRANSPORT MANAGEMENT SYSTEM', width));
-    lines.push(centerText(`WEIGHBRIDGE & TRANSPORT ENTRY SLIP  ${copyTag}`, width));
-    lines.push(doubleRule);
-  } else {
-    lines.push(centerText(`CTC - TRANSPORT MANAGEMENT SYSTEM  ${copyTag}`, width));
-    lines.push('');
-  }
-
-  // Entry ID & Print Timestamp
-  lines.push(
-    ...formatTwoColRow('Entry ID', entry.id, 'Printed On', printedAt, width, bordered)
-  );
-  lines.push(
-    ...formatTwoColRow(
-      'Entry Date',
-      formatDateDDMMYYYY(entry.entryDate),
-      'Entry Time',
-      `${entry.entryTime} IST`,
-      width,
-      bordered
-    )
-  );
-
-  if (singleRule) lines.push(singleRule);
-
-  // Highlighted RST Number & Vehicle Number band
-  lines.push(
-    ...formatTwoColRow(
-      'RST NO.',
-      entry.rstNumber,
-      'VEHICLE NO.',
-      entry.vehicleNumber,
-      width,
-      bordered
-    )
-  );
-
-  if (singleRule) lines.push(singleRule);
-
-  // Party & Route Details (two-column in 132-col mode, clean full-width wrapped rows in 80-col)
-  if (width >= 132) {
-    lines.push(
-      ...formatTwoColRow(
-        'Toll Plaza',
-        entry.tollPlazaName,
-        'Location',
-        entry.locationName,
-        width,
-        bordered
-      )
-    );
-    lines.push(
-      ...formatTwoColRow(
-        'Supplier',
-        entry.supplierName,
-        'Material',
-        entry.materialName,
-        width,
-        bordered
-      )
-    );
-    lines.push(
-      ...formatTwoColRow(
-        'Transporter',
-        entry.transporterName,
-        'Operator',
-        entry.operatorName,
-        width,
-        bordered
-      )
-    );
-  } else {
-    lines.push(...formatLabeledLines('Toll Plaza', entry.tollPlazaName, width, labelWidth, bordered));
-    lines.push(...formatLabeledLines('Supplier', entry.supplierName, width, labelWidth, bordered));
-    lines.push(
-      ...formatLabeledLines('Transporter', entry.transporterName, width, labelWidth, bordered)
-    );
-    lines.push(...formatLabeledLines('Location', entry.locationName, width, labelWidth, bordered));
-    lines.push(...formatLabeledLines('Material', entry.materialName, width, labelWidth, bordered));
-  }
-
-  if (singleRule) lines.push(singleRule);
-
-  // Weight Information
-  const grossText = formatDotMatrixWeight(entry.grossWeight, entry.weightUnit);
-  const tareText = formatDotMatrixWeight(entry.tareWeight, entry.weightUnit);
-  const netText = formatDotMatrixWeight(entry.netWeight, entry.weightUnit);
-
-  if (width >= 132) {
-    const inner = bordered ? width - 4 : width;
-    const colW = Math.floor((inner - 6) / 3);
-    const col3W = inner - 6 - colW * 2;
-    const w1 = `Gross Wt : ${padLeft(grossText, 16)}`;
-    const w2 = `Tare Wt : ${padLeft(tareText, 16)}`;
-    const w3 = `NET WT : ${padLeft(netText, 16)}`;
-    if (w1.length <= colW && w2.length <= colW && w3.length <= col3W) {
-      const wLine = `${padRight(w1, colW)} | ${padRight(w2, colW)} | ${padRight(w3, col3W)}`;
-      lines.push(bordered ? `| ${wLine} |` : wLine);
-    } else {
-      lines.push(...formatLabeledLines('Gross Weight', grossText, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Tare Weight', tareText, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Net Weight', netText, width, labelWidth, bordered));
+    const companyTitle = (config.companyName || 'CTC TRANSPORT MANAGEMENT SYSTEM').trim();
+    for (const chunk of wrapTextToWidth(companyTitle, width)) {
+      lines.push(alignText(chunk, width, config.headerAlignment || 'center'));
     }
-  } else {
-    const inner = bordered ? width - 4 : width;
-    const colW = Math.floor((inner - 6) / 3);
-    const col3W = inner - 6 - colW * 2;
-    const s1 = `Gross: ${grossText}`;
-    const s2 = `Tare: ${tareText}`;
-    const s3 = `NET: ${netText}`;
-    if (s1.length <= colW && s2.length <= colW && s3.length <= col3W) {
-      const combined = `${padRight(s1, colW)} | ${padRight(s2, colW)} | ${padRight(s3, col3W)}`;
-      lines.push(bordered ? `| ${combined} |` : combined);
-    } else {
-      lines.push(...formatLabeledLines('Gross Weight', grossText, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Tare Weight', tareText, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Net Weight', netText, width, labelWidth, bordered));
+    if (config.branchName && config.branchName.trim()) {
+      for (const chunk of wrapTextToWidth(config.branchName, width)) {
+        lines.push(alignText(chunk, width, config.headerAlignment || 'center'));
+      }
+    }
+    if (config.headerText && config.headerText.trim()) {
+      for (const chunk of wrapTextToWidth(config.headerText, width)) {
+        lines.push(alignText(chunk, width, config.headerAlignment || 'center'));
+      }
+    }
+    if (config.subtitle && config.subtitle.trim()) {
+      for (const chunk of wrapTextToWidth(config.subtitle, width)) {
+        lines.push(alignText(chunk, width, config.headerAlignment || 'center'));
+      }
     }
   }
 
-  if (dashRule) lines.push(bordered ? `|${'-'.repeat(width - 2)}|` : dashRule);
+  // Only add copy/reprint marker when printing multiple copies or reprinting
+  if (totalCopies > 1 || isReprint) {
+    const tags: string[] = [];
+    if (totalCopies > 1) tags.push(`COPY ${copyNumber}/${totalCopies}`);
+    if (isReprint) tags.push('REPRINT');
+    lines.push(alignText(`[${tags.join(' - ')}]`, width, config.headerAlignment || 'center'));
+  }
 
-  // Transport Charges
-  const ch1Text = formatDotMatrixCurrency(entry.charge1);
-  const ch2Text = formatDotMatrixCurrency(entry.charge2);
-  const totalChText = formatDotMatrixCurrency(entry.totalCharge);
+  lines.push('');
 
-  if (width >= 132) {
-    const inner = bordered ? width - 4 : width;
-    const colW = Math.floor((inner - 6) / 3);
-    const col3W = inner - 6 - colW * 2;
-    const c1 = `Charge 1 : ${padLeft(ch1Text, 16)}`;
-    const c2 = `Charge 2: ${padLeft(ch2Text, 16)}`;
-    const c3 = `TOTAL CHARGE: ${padLeft(totalChText, 16)}`;
-    if (c1.length <= colW && c2.length <= colW && c3.length <= col3W) {
-      const cLine = `${padRight(c1, colW)} | ${padRight(c2, colW)} | ${padRight(c3, col3W)}`;
-      lines.push(bordered ? `| ${cLine} |` : cLine);
-    } else {
-      lines.push(...formatLabeledLines('Charge 1', ch1Text, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Charge 2', ch2Text, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Total Charge', totalChText, width, labelWidth, bordered));
+  // B. Two-Column Vehicle & Transport Details (RST NO & VEHICLE NO always shown; empty optional fields hidden)
+  const leftItems: { label: string; value: string }[] = [
+    { label: 'RST NO', value: entry.rstNumber },
+  ];
+  if (entry.supplierName && entry.supplierName.trim()) {
+    leftItems.push({ label: 'SUPPLIER', value: entry.supplierName });
+  }
+  if (entry.transporterName && entry.transporterName.trim()) {
+    leftItems.push({ label: 'TRANSPORTER', value: entry.transporterName });
+  }
+
+  const rightItems: { label: string; value: string }[] = [
+    { label: 'VEHICLE NO', value: entry.vehicleNumber },
+  ];
+  if (entry.materialName && entry.materialName.trim()) {
+    rightItems.push({ label: 'MATERIAL NAME', value: entry.materialName });
+  }
+  if (entry.locationName && entry.locationName.trim()) {
+    rightItems.push({ label: 'LOCATION', value: entry.locationName });
+  }
+
+  lines.push(...formatTwoColPairs(leftItems, rightItems, width));
+
+  // C. Weight Details (only show if at least Gross or Tare weight is present)
+  const hasGross = entry.grossWeight !== null && entry.grossWeight !== undefined;
+  const hasTare = entry.tareWeight !== null && entry.tareWeight !== undefined;
+  const hasValidNet =
+    hasGross &&
+    hasTare &&
+    entry.netWeight !== null &&
+    entry.netWeight !== undefined &&
+    (entry.tareWeight as number) <= (entry.grossWeight as number);
+
+  if (hasGross || hasTare) {
+    if (sepLine) lines.push(sepLine);
+
+    const wtLabelCol = 15; // "GROSS WT:      "
+    const wtValueCol = width >= 132 ? 22 : 18;
+    const rightColStart = wtLabelCol + wtValueCol + 3;
+    const rightColAvail = Math.max(20, width - rightColStart);
+
+    if (hasGross) {
+      const grossTxt = formatDotMatrixWeightValue(entry.grossWeight as number, entry.weightUnit);
+      const dtSuffix = buildWeightDateTimeSuffix(entry.grossWeightDate, entry.grossWeightTime);
+      const prefix = `${padRight('GROSS WT:', wtLabelCol)}${padRight(grossTxt, wtValueCol)}`;
+      lines.push(dtSuffix ? `${padRight(prefix, rightColStart)}${dtSuffix}` : prefix.trimEnd());
     }
-  } else {
-    const inner = bordered ? width - 4 : width;
-    const colW = Math.floor((inner - 6) / 3);
-    const col3W = inner - 6 - colW * 2;
-    const s1 = `Chg 1: ${ch1Text}`;
-    const s2 = `Chg 2: ${ch2Text}`;
-    const s3 = `TOTAL: ${totalChText}`;
-    if (s1.length <= colW && s2.length <= colW && s3.length <= col3W) {
-      const combined = `${padRight(s1, colW)} | ${padRight(s2, colW)} | ${padRight(s3, col3W)}`;
-      lines.push(bordered ? `| ${combined} |` : combined);
-    } else {
-      lines.push(...formatLabeledLines('Charge 1', ch1Text, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Charge 2', ch2Text, width, labelWidth, bordered));
-      lines.push(...formatLabeledLines('Total Charge', totalChText, width, labelWidth, bordered));
+
+    if (hasTare) {
+      const tareTxt = formatDotMatrixWeightValue(entry.tareWeight as number, entry.weightUnit);
+      const dtSuffix = buildWeightDateTimeSuffix(entry.tareWeightDate, entry.tareWeightTime);
+      const prefix = `${padRight('TARE  WT:', wtLabelCol)}${padRight(tareTxt, wtValueCol)}`;
+      lines.push(dtSuffix ? `${padRight(prefix, rightColStart)}${dtSuffix}` : prefix.trimEnd());
+    }
+
+    if (hasValidNet) {
+      const netVal = entry.netWeight as number;
+      const netTxt = formatDotMatrixWeightValue(netVal, entry.weightUnit);
+      const wordsTxt = weightToDigitWords(netVal, entry.weightUnit);
+      const prefix = `${padRight('NET   WT:', wtLabelCol)}${padRight(netTxt, wtValueCol)}`;
+      const wordChunks = wrapTextToWidth(wordsTxt, rightColAvail);
+      if (wordChunks.length === 0) {
+        lines.push(prefix.trimEnd());
+      } else {
+        wordChunks.forEach((chunk, idx) => {
+          if (idx === 0) {
+            lines.push(`${padRight(prefix, rightColStart)}${chunk}`);
+          } else {
+            lines.push(`${' '.repeat(rightColStart)}${chunk}`);
+          }
+        });
+      }
     }
   }
 
-  if (singleRule) lines.push(singleRule);
+  // D. Charges Section (hidden completely if both Charge 1 and Charge 2 are empty)
+  const hasC1 = entry.charge1 !== null && entry.charge1 !== undefined;
+  const hasC2 = entry.charge2 !== null && entry.charge2 !== undefined;
 
-  if (width < 132) {
-    lines.push(...formatLabeledLines('Operator', entry.operatorName, width, labelWidth, bordered));
-  } else {
-    lines.push(
-      ...formatLabeledLines(
-        'Recorded By',
-        `${entry.createdByName} (${entry.status.toUpperCase()})`,
-        width,
-        labelWidth,
-        bordered
-      )
-    );
+  if (hasC1 || hasC2) {
+    if (sepLine) lines.push(sepLine);
+
+    const c1Val = hasC1 ? (entry.charge1 as number) : 0;
+    const c2Val = hasC2 ? (entry.charge2 as number) : 0;
+    const totalVal =
+      entry.totalCharge !== null && entry.totalCharge !== undefined
+        ? entry.totalCharge
+        : Math.round((c1Val + c2Val) * 100) / 100;
+
+    const chargeParts: string[] = [];
+    if (hasC1) chargeParts.push(`Charges (1): ${formatDotMatrixCurrency(c1Val)}`);
+    if (hasC2) chargeParts.push(`Charges (2): ${formatDotMatrixCurrency(c2Val)}`);
+    chargeParts.push(`Charges (Total): ${formatDotMatrixCurrency(totalVal)}`);
+
+    const minSpacing = 3;
+    const minRowLen =
+      chargeParts.reduce((acc, s) => acc + s.length, 0) +
+      minSpacing * (chargeParts.length - 1);
+
+    if (minRowLen <= width) {
+      if (chargeParts.length === 1) {
+        lines.push(chargeParts[0]);
+      } else {
+        const extraSpace = width - chargeParts.reduce((acc, s) => acc + s.length, 0);
+        const gapCount = chargeParts.length - 1;
+        const baseGap = Math.max(minSpacing, Math.min(8, Math.floor(extraSpace / gapCount)));
+        lines.push(chargeParts.join(' '.repeat(baseGap)));
+      }
+    } else {
+      for (const part of chargeParts) {
+        lines.push(part);
+      }
+    }
   }
 
-  if (bordered) {
-    lines.push(`|${' '.repeat(width - 2)}|`);
-    lines.push(`|${' '.repeat(width - 2)}|`);
-    const sigInner = width - 4;
-    const underlineLen = width >= 132 ? 22 : 14;
-    const leftSig = `Driver Signature: ${'_'.repeat(underlineLen)}`;
-    const rightSig = `Authorized Signature: ${'_'.repeat(underlineLen)}`;
-    const gap = Math.max(2, sigInner - leftSig.length - rightSig.length);
-    const sigRow = padRight(`${leftSig}${' '.repeat(gap)}${rightSig}`, sigInner);
-    lines.push(`| ${sigRow} |`);
-    lines.push(doubleRule);
-  } else {
-    lines.push('');
-    lines.push('');
-    const underlineLen = width >= 132 ? 22 : 14;
-    const leftSig = `Driver Signature: ${'_'.repeat(underlineLen)}`;
-    const rightSig = `Authorized Signature: ${'_'.repeat(underlineLen)}`;
-    const gap = Math.max(2, width - leftSig.length - rightSig.length);
-    lines.push(`${leftSig}${' '.repeat(gap)}${rightSig}`);
-  }
+  // E. Operator Signature Section
+  if (sepLine) lines.push(sepLine);
+  const opName = entry.operatorName ? entry.operatorName.trim() : '';
+  lines.push(opName ? `OPERATOR'S SIGNATURE:  ${opName}` : `OPERATOR'S SIGNATURE:`);
+  lines.push('');
+  lines.push('');
+  if (sepLine) lines.push(sepLine);
+
+  // F. Footer
+  const footerAlign = config.footerAlignment || 'center';
+  lines.push(alignText('THANKS', width, footerAlign));
+  lines.push(alignText('WELCOME', width, footerAlign));
 
   return lines.join('\n');
 }
 
 /**
  * Generates an alignment & calibration test page displaying horizontal rulers,
- * vertical line markers, character spacing, line spacing, and paper boundaries.
+ * vertical line markers, character spacing, line spacing, separator preview, and paper boundaries.
  */
 export function buildDotMatrixTestPageText(config: PrintConfig): string {
   const width = config.charactersPerLine === 132 ? 132 : 80;
+  const sep = makeSeparator(width, config.separatorStyle || 'dashed');
   const lines: string[] = [];
 
-  // Build tens & units horizontal alignment rulers
   let tensRuler = '';
   let onesRuler = '';
   for (let col = 1; col <= width; col++) {
@@ -408,57 +397,47 @@ export function buildDotMatrixTestPageText(config: PrintConfig): string {
     onesRuler += String(col % 10);
   }
 
-  lines.push(`+${'-'.repeat(width - 2)}+`);
-  lines.push(`|${centerText(`CTC DOT MATRIX PRINTER ALIGNMENT & CALIBRATION TEST (${width} COLS)`, width - 2)}|`);
-  lines.push(`+${'-'.repeat(width - 2)}+`);
+  lines.push(alignText(config.companyName || 'CTC TRANSPORT MANAGEMENT SYSTEM', width, config.headerAlignment || 'center'));
+  if (config.branchName?.trim()) {
+    lines.push(alignText(config.branchName, width, config.headerAlignment || 'center'));
+  }
+  lines.push(alignText(`DOT MATRIX ALIGNMENT TEST PAGE (${width} COLS)`, width, 'center'));
+  lines.push(sep);
   lines.push(tensRuler);
   lines.push(onesRuler);
-  lines.push('-'.repeat(width));
+  lines.push(sep);
 
   const infoRows = [
-    `L01 | Paper Size : ${config.paperSize.toUpperCase()} (${config.paperWidthMm}x${config.paperHeightMm}mm) | Orient: ${config.orientation.toUpperCase()}`,
-    `L02 | Font       : ${config.fontFamily}, ${config.fontSizePt}pt | Line Spacing: ${config.lineSpacing} | Cols: ${width}`,
-    `L03 | Margins    : Left=${config.leftMarginMm}mm, Top=${config.topMarginMm}mm | Copies=${config.copies} | PrePrint=${config.prePrintedForm ? 'YES' : 'NO'}`,
-    `L04 | Printed At : ${getCurrentKolkataPrintDateTime()}`,
-    `L05 | Horizontal : Verify col 1 '|' and col ${width} '|' sit inside tractor edges.`,
-    `L06 | Vertical   : Confirm L01..L16 spacing matches stationery feed.`,
+    `L01 | Paper: ${config.paperSize.toUpperCase()} (${config.paperWidthMm}x${config.paperHeightMm}mm) | Copies: ${config.copies}`,
+    `L02 | Font : ${config.fontFamily} ${config.fontSizePt}pt | CharGap: ${config.characterSpacingPx}px | LineSp: ${config.lineSpacing}`,
+    `L03 | Margin: Left ${config.leftMarginMm}mm, Top ${config.topMarginMm}mm | Align H:${config.headerAlignment} F:${config.footerAlignment}`,
+    `L04 | Separator Style: ${config.separatorStyle.toUpperCase()} | PrePrinted: ${config.prePrintedForm ? 'YES' : 'NO'}`,
+    `L05 | Printed At: ${getCurrentKolkataPrintDateTime()}`,
+    `L06 | Bounds: Col 1 '|' and Col ${width} '|' must fit inside tractor paper.`,
   ];
 
   for (const row of infoRows) {
     lines.push(`| ${padRight(row, width - 4)} |`);
   }
 
-  lines.push(`+${'-'.repeat(width - 2)}+`);
+  lines.push(sep);
 
-  // Sample Stress Test (Long names, large weights, large INR charges)
-  const sampleLines = [
-    `L07 | SAMPLE VEHICLE: MH-12-TR-9988  | RST NO.: RST-2026-88412`,
-    `L08 | LONG SUPPLIER : Shree Mahalaxmi Minerals, Aggregates & Roadways Infrastructure Pvt. Ltd.`,
-    `L09 | WEIGHT CHECK  : Gross: 125.75 Ton | Tare: 24.50 Ton | Net: 101.25 Ton`,
-    `L10 | CHARGE CHECK  : Chg1: Rs. 1,45,000.00 | Chg2: Rs. 12,500.00 | Tot: Rs. 1,57,500.00`,
-  ];
-
-  for (const s of sampleLines) {
-    const wrapped = wrapTextToWidth(s, width - 4);
-    for (const chunk of wrapped) {
-      lines.push(`| ${padRight(chunk, width - 4)} |`);
-    }
-  }
-
-  for (let lineNum = 11; lineNum <= 16; lineNum++) {
-    const marker = `L${String(lineNum).padStart(2, '0')} | ---- Vertical Line Spacing & Paper Boundary Marker ----`;
+  for (let lineNum = 7; lineNum <= 14; lineNum++) {
+    const marker = `L${String(lineNum).padStart(2, '0')} | Vertical Feed & Tractor Alignment Marker`;
     lines.push(`| ${padRight(marker, width - 4)} |`);
   }
 
   lines.push(onesRuler);
-  lines.push(`+${'-'.repeat(width - 2)}+`);
+  lines.push(sep);
+  lines.push(alignText('THANKS', width, config.footerAlignment || 'center'));
+  lines.push(alignText('WELCOME', width, config.footerAlignment || 'center'));
   return lines.join('\n');
 }
 
 /**
  * Modular adapter contract for future ESC/P raw printer drivers (e.g., local USB/Serial agent).
  * Note: Browser `window.print()` cannot send raw ESC/P hardware commands directly;
- * this function intentionally prepares plain text / ESC-P line payloads only.
+ * this function intentionally prepares plain text line payloads only.
  */
 export interface EscpPayloadSpec {
   lines: string[];

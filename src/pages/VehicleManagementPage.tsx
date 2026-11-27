@@ -226,31 +226,31 @@ export const VehicleManagementPage: React.FC = () => {
                 <div>
                   <div className="text-xs text-slate-500">Last Toll Plaza</div>
                   <div className="font-medium text-slate-900 mt-0.5">
-                    {detailVehicle.lastTollPlazaName}
+                    {detailVehicle.lastTollPlazaName || '—'}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-500">Last Supplier</div>
                   <div className="font-medium text-slate-900 mt-0.5">
-                    {detailVehicle.lastSupplierName}
+                    {detailVehicle.lastSupplierName || '—'}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-500">Last Transporter</div>
                   <div className="font-medium text-slate-900 mt-0.5">
-                    {detailVehicle.lastTransporterName}
+                    {detailVehicle.lastTransporterName || '—'}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-500">Last Location</div>
                   <div className="font-medium text-slate-900 mt-0.5">
-                    {detailVehicle.lastLocationName}
+                    {detailVehicle.lastLocationName || '—'}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-500">Last Material</div>
                   <div className="font-medium text-slate-900 mt-0.5">
-                    {detailVehicle.lastMaterialName}
+                    {detailVehicle.lastMaterialName || '—'}
                   </div>
                 </div>
                 <div>

@@ -109,12 +109,12 @@ export const ReportsPage: React.FC = () => {
 
     for (const e of filteredEntries) {
       vehicleSet.add(e.normalizedVehicleNumber);
-      grossKg += e.grossWeightKg;
-      tareKg += e.tareWeightKg;
-      netKg += e.netWeightKg;
-      charge1 += e.charge1;
-      charge2 += e.charge2;
-      totalCharge += e.totalCharge;
+      grossKg += e.grossWeightKg ?? 0;
+      tareKg += e.tareWeightKg ?? 0;
+      netKg += e.netWeightKg ?? 0;
+      charge1 += e.charge1 ?? 0;
+      charge2 += e.charge2 ?? 0;
+      totalCharge += e.totalCharge ?? 0;
     }
 
     return {
@@ -170,28 +170,28 @@ export const ReportsPage: React.FC = () => {
           label = e.vehicleNumber;
           break;
         case 'supplier':
-          key = e.supplierId;
-          label = e.supplierName;
+          key = e.supplierId || '__unspecified__';
+          label = e.supplierName || '(Not Specified)';
           break;
         case 'transporter':
-          key = e.transporterId;
-          label = e.transporterName;
+          key = e.transporterId || '__unspecified__';
+          label = e.transporterName || '(Not Specified)';
           break;
         case 'location':
-          key = e.locationId;
-          label = e.locationName;
+          key = e.locationId || '__unspecified__';
+          label = e.locationName || '(Not Specified)';
           break;
         case 'material':
-          key = e.materialId;
-          label = e.materialName;
+          key = e.materialId || '__unspecified__';
+          label = e.materialName || '(Not Specified)';
           break;
         case 'operator':
-          key = e.operatorId;
-          label = e.operatorName;
+          key = e.operatorId || '__unspecified__';
+          label = e.operatorName || '(Not Specified)';
           break;
         case 'tollPlaza':
-          key = e.tollPlazaId;
-          label = e.tollPlazaName;
+          key = e.tollPlazaId || '__unspecified__';
+          label = e.tollPlazaName || '(Not Specified)';
           break;
       }
 
@@ -208,12 +208,12 @@ export const ReportsPage: React.FC = () => {
       };
       curr.entries += 1;
       curr.vehicles.add(e.normalizedVehicleNumber);
-      curr.grossKg += e.grossWeightKg;
-      curr.tareKg += e.tareWeightKg;
-      curr.netKg += e.netWeightKg;
-      curr.charge1 += e.charge1;
-      curr.charge2 += e.charge2;
-      curr.totalCharge += e.totalCharge;
+      curr.grossKg += e.grossWeightKg ?? 0;
+      curr.tareKg += e.tareWeightKg ?? 0;
+      curr.netKg += e.netWeightKg ?? 0;
+      curr.charge1 += e.charge1 ?? 0;
+      curr.charge2 += e.charge2 ?? 0;
+      curr.totalCharge += e.totalCharge ?? 0;
       map.set(key, curr);
     }
 

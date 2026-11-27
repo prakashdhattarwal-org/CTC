@@ -147,10 +147,10 @@ export const DashboardPage: React.FC = () => {
     let latestDate = filteredSearchEntries[0].entryDate;
 
     for (const e of filteredSearchEntries) {
-      grossKg += e.grossWeightKg;
-      tareKg += e.tareWeightKg;
-      netKg += e.netWeightKg;
-      totalCharges += e.totalCharge;
+      grossKg += e.grossWeightKg ?? 0;
+      tareKg += e.tareWeightKg ?? 0;
+      netKg += e.netWeightKg ?? 0;
+      totalCharges += e.totalCharge ?? 0;
       if (e.entryDate < firstDate) firstDate = e.entryDate;
       if (e.entryDate > latestDate) latestDate = e.entryDate;
     }
@@ -196,10 +196,10 @@ export const DashboardPage: React.FC = () => {
       if (e.entryDate === todayStr) todayCount++;
       if (e.entryDate >= weekStartStr && e.entryDate <= todayStr) weekCount++;
       if (e.entryDate.startsWith(monthPrefix)) monthCount++;
-      grossKg += e.grossWeightKg;
-      tareKg += e.tareWeightKg;
-      netKg += e.netWeightKg;
-      totalCharges += e.totalCharge;
+      grossKg += e.grossWeightKg ?? 0;
+      tareKg += e.tareWeightKg ?? 0;
+      netKg += e.netWeightKg ?? 0;
+      totalCharges += e.totalCharge ?? 0;
     }
 
     const activeOperators = masterData.operators.filter((o) => o.status === 'active').length;
@@ -234,8 +234,8 @@ export const DashboardPage: React.FC = () => {
         charges: 0,
       };
       curr.entries += 1;
-      curr.netWeightTon += e.netWeightKg / 1000;
-      curr.charges += e.totalCharge;
+      curr.netWeightTon += (e.netWeightKg ?? 0) / 1000;
+      curr.charges += e.totalCharge ?? 0;
       buckets.set(ym, curr);
     }
 
@@ -258,8 +258,8 @@ export const DashboardPage: React.FC = () => {
     for (const e of entries) {
       if (e.entryDate.startsWith(monthPrefix)) {
         count++;
-        netKg += e.netWeightKg;
-        charges += e.totalCharge;
+        netKg += e.netWeightKg ?? 0;
+        charges += e.totalCharge ?? 0;
       }
     }
     return {
@@ -279,8 +279,9 @@ export const DashboardPage: React.FC = () => {
   const operatorActivity = useMemo(() => {
     const latestByOperator = new Map<string, VehicleEntry>();
     for (const e of entries) {
-      if (!latestByOperator.has(e.operatorId)) {
-        latestByOperator.set(e.operatorId, e);
+      const key = e.operatorId || e.createdBy || 'unspecified';
+      if (!latestByOperator.has(key)) {
+        latestByOperator.set(key, e);
       }
     }
     return Array.from(latestByOperator.values()).slice(0, 6);
@@ -536,22 +537,22 @@ export const DashboardPage: React.FC = () => {
                         <td className="px-3 py-2.5 font-mono-tabular whitespace-nowrap">
                           {row.entryTime}
                         </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.tollPlazaName}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.tollPlazaName || '—'}</td>
                         <td className="px-3 py-2.5 font-mono-tabular font-semibold text-blue-900 whitespace-nowrap">
                           {row.rstNumber}
                         </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.supplierName}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.transporterName}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.locationName}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.materialName}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.supplierName || '—'}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.transporterName || '—'}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.locationName || '—'}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.materialName || '—'}</td>
                         <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
-                          {row.grossWeight}
+                          {row.grossWeight !== null && row.grossWeight !== undefined ? row.grossWeight : '—'}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
-                          {row.tareWeight}
+                          {row.tareWeight !== null && row.tareWeight !== undefined ? row.tareWeight : '—'}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono-tabular font-semibold text-slate-900 whitespace-nowrap">
-                          {row.netWeight}
+                          {row.netWeight !== null && row.netWeight !== undefined ? row.netWeight : '—'}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">{row.weightUnit}</td>
                         <td className="px-3 py-2.5 text-right font-mono-tabular whitespace-nowrap">
@@ -563,7 +564,7 @@ export const DashboardPage: React.FC = () => {
                         <td className="px-3 py-2.5 text-right font-mono-tabular font-semibold whitespace-nowrap">
                           {formatINR(row.totalCharge)}
                         </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">{row.operatorName}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{row.operatorName || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -832,15 +833,15 @@ export const DashboardPage: React.FC = () => {
                       <td className="px-4 py-2.5 font-mono-tabular text-blue-900 font-medium whitespace-nowrap">
                         {row.rstNumber}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">{row.supplierName}</td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">{row.materialName}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">{row.supplierName || '—'}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">{row.materialName || '—'}</td>
                       <td className="px-4 py-2.5 text-right font-mono-tabular font-medium whitespace-nowrap">
                         {formatWeight(row.netWeight, row.weightUnit)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono-tabular font-semibold whitespace-nowrap">
                         {formatINR(row.totalCharge)}
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">{row.operatorName}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">{row.operatorName || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -879,7 +880,7 @@ export const DashboardPage: React.FC = () => {
                       {v.vehicleNumber}
                     </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      Last seen {formatDateDDMMYYYY(v.latestEntryDate)} · {v.lastMaterialName}
+                      Last seen {formatDateDDMMYYYY(v.latestEntryDate)} · {v.lastMaterialName || '—'}
                     </div>
                   </div>
                   <div className="text-right">
@@ -910,14 +911,17 @@ export const DashboardPage: React.FC = () => {
             <div className="divide-y divide-slate-100">
               {operatorActivity.map((entry) => (
                 <div
-                  key={entry.operatorId}
+                  key={entry.operatorId || entry.id}
                   onClick={() => setSelectedEntry(entry)}
                   className="px-5 py-3 flex items-center justify-between hover:bg-slate-50 cursor-pointer transition-colors"
                 >
                   <div>
-                    <div className="text-sm font-semibold text-slate-900">{entry.operatorName}</div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      {entry.operatorName || entry.createdByName || '—'}
+                    </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {entry.vehicleNumber} · RST {entry.rstNumber} · {entry.tollPlazaName}
+                      {entry.vehicleNumber} · RST {entry.rstNumber}
+                      {entry.tollPlazaName ? ` · ${entry.tollPlazaName}` : ''}
                     </div>
                   </div>
                   <div className="text-right">
